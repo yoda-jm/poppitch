@@ -1,0 +1,15 @@
+node_modules
+dist
+out
+tracks
+certs
+coverage
+playwright-report
+test-results
+package-lock.json
+LICENSE
+docs/PopPitch-Claude-Code-Spec.md
+specs
+*.md
+fixtures/scores
+fixtures/expected

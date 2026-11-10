@@ -61,7 +61,7 @@ sing, is what lets singers correct themselves *while* singing. So:
   ```
 
   At least two implementations exist (see S1). The search range is limited to
-  the part range ± 7 semitones.
+  the part range ± 13 semitones (so octave errors stay detectable).
 - **I05-R2** Mic is requested only after an explicit action. The mic stops
   when leaving the practice screen or pressing stop. Nothing records in the
   background.

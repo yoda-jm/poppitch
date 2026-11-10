@@ -26,7 +26,7 @@ Analysis parameters:
 |---|---|---|
 | Hop | 10 ms | 5 ms |
 | Window | ≥ 3 periods of the part's lowest note − 3 semitones | same, plus a short window (≥ 2 periods) for attacks |
-| Search range | part range ± 7 semitones | same |
+| Search range | part range ± 13 semitones (keeps octave errors visible) | same |
 | Smoothing | median of 5 frames, **display only** | none for measurements |
 
 Example: a bass part whose lowest note is E2 (82 Hz) uses a lowest search

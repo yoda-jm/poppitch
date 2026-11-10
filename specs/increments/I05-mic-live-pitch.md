@@ -88,11 +88,9 @@ sing, is what lets singers correct themselves *while* singing. So:
      - only tones older than 2 frames are reported.
 
      Our version restricts the search to the part range (I05-R1) and maps the
-     tone level and harmonic score to `confidence`. **Licence:** Performous is
-     GPLv2+. We write our own TypeScript implementation of the method from
-     this description and from the literature; no code is copied or
-     translated from it, unless the project decides to adopt a
-     GPL-compatible licence (open question I05-Q1).
+     tone level and harmonic score to `confidence`. **Licence:** the project
+     is GPL-2.0-or-later (D13), so the analyzer is ported to TypeScript from
+     Performous (`game/analyzer.cc`), with attribution in the file header.
   2. **MPM** (McLeod), own implementation or the `pitchy` library after
      checking maintenance and size.
   3. **YIN**.
@@ -127,9 +125,7 @@ sing, is what lets singers correct themselves *while* singing. So:
 
 - **I05-K1** iOS ignores some processing flags and may change routing when
   recording. Test early on an iPhone with wired and USB-C headsets.
-- **I05-Q1** Project licence: keep a permissive/private licence and
-  reimplement the harmonic-grouping method independently (default), or adopt
-  GPLv2+ to allow porting Performous code directly?
+- ~~**I05-Q1** Project licence?~~ Resolved by D13 (GPL-2.0-or-later).
 - **I05-K2** Headset mics on phones may apply their own processing. The
   input check (I07) must detect obvious cases (gated silence, heavy AGC).
 

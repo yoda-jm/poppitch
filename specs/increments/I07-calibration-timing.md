@@ -61,7 +61,25 @@ should show.
 5. **By-ear check**: play the recorded "ta"s with the clicks, compensated.
    A slider (±150 ms, 5 ms steps) adjusts until it "sounds together". Default
    0.
-6. **Summary**: each value with its source (measured / estimated / manual),
+6. **Audio/visual sync**: the highway must show a note under the playhead
+   at the moment it is *heard*, not when it is scheduled. The drawn playhead
+   is placed at `p(c) − L_out_est − L_display`, where `L_display` is the
+   screen pipeline delay (typically 1–3 frames). Measuring it:
+   - **By eye and ear**: a bar flashes on the playhead line together with a
+     click, repeatedly. A slider (±150 ms) shifts the flash until flash and
+     click feel simultaneous. This gives `avOffsetMs`. It is fast and works on
+     every device.
+   - **Assisted (optional, later)**: with camera permission, film the screen
+     flash while the mic records the click. The offset between the
+     brightness jump in the video frames and the audio onset measures the
+     A/V delay of the device without relying on perception. Limited by the
+     camera frame rate (±16 ms at 60 fps; averaging over many flashes helps).
+     Marked experimental, in the backlog until the by-eye method proves
+     insufficient.
+
+   `avOffsetMs` is stored in the profile with its source (manual/measured).
+   It only moves drawing; it never changes timing measurements.
+7. **Summary**: each value with its source (measured / estimated / manual),
    its uncertainty, and the date.
 
 The user can skip steps 3–5; the profile then stays "estimated" and timing

@@ -15,9 +15,11 @@ notes, lyrics and measure numbers scrolling in sync. No microphone yet.
   clear errors (network, unsupported codec, out of memory).
 - **Practice screen:**
   - header: title, part, current measure, tempo, key;
-  - piano-roll of the chosen part: target notes as bars on a semitone grid,
-    both bars for divisi, lyrics under the notes, measure numbers and
-    rehearsal marks, playhead, auto-scroll;
+  - **note highway** of the chosen part as specified in
+    [05 — Visual design](../05-visual-design.md) §1–2: horizontal scrolling
+    with a fixed playhead, semitone grid, automatic smooth vertical zoom,
+    note bars (divisi, slides), measure lines and rehearsal marks, karaoke
+    lyrics line;
   - transport: play/pause, seek (tap on the ruler or pick a measure), count-in
     (off / 1 bar / 2 bars, default 1), loop A–B on measure boundaries;
   - mix: "my part", "the others", metronome — each with a volume. Presets:
@@ -40,8 +42,11 @@ Microphone, analysis, takes.
   position; a pickup measure is counted from the right beat.
 - **I04-R5** Metronome clicks are synthesized from `beats` (accented
   downbeats).
-- **I04-R6** The piano-roll stays at 60 fps on a mid-range phone in portrait;
-  time zoom (pinch / buttons) and vertical range fitted to the part's range.
+- **I04-R6** The highway stays at 60 fps on a mid-range phone (budget in 05
+  §5); time zoom (pinch / buttons); automatic vertical zoom eased over ~300 ms.
+  Canvas 2D first; switch to WebGL only if the budget is missed (decision
+  recorded here).
+- **I04-R9** `prefers-reduced-motion` is honoured as in 05 §5.
 - **I04-R7** The screen stays on during playback (wake lock where available).
 - **I04-R8** The colours of notes and playhead meet WCAG AA contrast in light
   and dark themes.

@@ -68,6 +68,7 @@ Decisions taken on 2026-11-11 unless noted otherwise.
 | D8 | **Local git repo with no scores, audio or identifying info.** Paths and access in `.env`; sources in `tracks/`, outputs in `out/`, both ignored. Committed tests use synthetic scores and code-generated signals. | Copyright and privacy. |
 | D9 | **UI in French first**, every string externalized (ready for English). Documentation and code in English. | French-speaking audience; English for the project itself. |
 | D10 | **"PopPitch" is a working name**, configurable (name, title, colours, icon) without touching code or data formats. | The name is not final. |
+| D12 | **Practice view is a horizontal scrolling note highway** inspired by karaoke games (Performous), with tasteful animation (05). Pitch detection favours a harmonic-grouping method that finds the true fundamental (I05-S1). | Requested on 2026-11-11: engaging to use, reliable root detection. |
 | D11 | **First validation song: Ref A** (SATB, 4 parts, ~3 min, 83 bpm, 4/4, no repeats, bass divisi). Ref B (repeat + volta) and Ref C (D.S. al coda) validate unrolling. Files named in `.env`. | A simple real case first, then structure. |
 
 ## 5. Deliberate deviations from the original brief
@@ -77,7 +78,7 @@ Decisions taken on 2026-11-11 unless noted otherwise.
 | MusicXML + arbitrary MP3, manual alignment editor | `.mscz` → MIDI + MPOS + MusicXML, audio rendered from the MIDI | Sync by construction (D2, D3). Alignment editor moves to the backlog. |
 | Hosting-platform discovery and integration first | Deferred | D1 |
 | Slow-down with pitch preservation | Removed from v1 | D5 |
-| Acoustic chirp + cross-correlation calibration | Click-sync exercise + by-ear adjustment; acoustic loopback in backlog | With headphones there is no acoustic loop; the exercise measures what matters. |
+| Acoustic chirp + cross-correlation calibration | Kept (I07): device round trip measured by holding an earpiece to the mic, plus a click-sync exercise for the singer's own offset and a by-ear adjustment | Separates device latency from human timing, which the original brief asked for. |
 | Library / Practice / Review / Progress / Settings | Songs · Practice (listen, check and report) · My takes · Settings | Long-term progress deferred; the report follows the take on the same screen. |
 | Multi-take overlays, trends | Two-take comparison (I08) | Enough for v1. |
 
@@ -105,7 +106,6 @@ singer with a wired headset on their phone can:
 - Alignment editor for real recordings (demos, concerts).
 - Long-term progress, per-phrase statistics over time.
 - Offline mode (PWA), with explicit consent for any stored audio.
-- Acoustic loopback calibration (speakers without headphones).
 - English UI.
 - Integration with the existing hosting platform (auth, publishing).
 - In-browser import for the organizer.

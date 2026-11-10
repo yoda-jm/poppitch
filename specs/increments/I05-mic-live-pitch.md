@@ -18,10 +18,10 @@ target notes, with a level meter and a confidence indicator.
   autoGainControl: false }`; read back `getSettings()` and show which were
   honoured.
 - AudioWorklet capture → pitch Worker (01 §4). Live parameters from 04 §1.
-- Live trace drawn on the piano-roll:
-  - raw points faded, smoothed line on top;
-  - deviation shown by position against the target bar, plus a subtle colour;
-  - never colour alone.
+- Live voice "wave" and note-bar lighting on the highway, as in
+  [05 — Visual design](../05-visual-design.md) §2–3: thickness from level,
+  fading with confidence, broken on unvoiced frames, sharp/flat cue that is
+  not colour alone.
 - Level meter with clipping and "too quiet" hints; a pitch-confidence dot.
 - Always-visible "mic on" indicator and a stop button.
 - Headset advice and the **own-guide rule**: in Check mode, "my part" is muted
@@ -30,8 +30,23 @@ target notes, with a level meter and a confidence indicator.
 
 ## Out of scope
 
-Recording and analysis (I06), latency compensation (I07): the live trace is
-drawn at capture time minus a fixed estimate and labelled "approximate".
+Recording and detailed analysis (I06), the calibration wizard (I07).
+
+## Live feedback is the core experience
+
+Seeing what you sing, live and in sync with the scrolling notes you have to
+sing, is what lets singers correct themselves *while* singing. So:
+
+- The wave is drawn at its **latency-compensated** performance time
+  `p_voice` (03 §3), so a note sung exactly in time lines up with its bar.
+- `L_total` comes from the calibration profile when one exists (I07).
+  Before that, it is estimated from browser hints (`outputLatency`,
+  `baseLatency`, track `latency`), and a small "timing not calibrated" badge
+  is shown.
+- Display latency (sound → pixels) is kept low (I05-R4). The trace tip is
+  drawn at the playhead minus that display latency, never extrapolated.
+- Live cues are immediate: the note bar lights while in tolerance, the
+  sharp/flat arrow at the tip, and the cents readout (optional).
 
 ## Requirements
 
@@ -59,8 +74,31 @@ drawn at capture time minus a fixed estimate and labelled "approximate".
 
 ## Spikes
 
-- **I05-S1 Detector choice.** Compare MPM (own implementation, or the
-  `pitchy` library after checking maintenance and size) and YIN.
+- **I05-S1 Detector choice.** Compare three candidates:
+  1. **Harmonic grouping (Performous-style)**, the preferred candidate
+     because it finds the true fundamental reliably:
+     - Hamming-windowed FFT (1024 points at 44.1/48 kHz, hop ~200 samples);
+     - per-bin frequency refined from the phase difference between hops
+       (phase vocoder), so resolution is far finer than the bin width;
+     - local-maximum peak picking above a level floor;
+     - for each strong peak, the divisor (harmonic number) that best explains
+       the other peaks as harmonics of one fundamental, with a bonus when the
+       fundamental itself is present;
+     - tones tracked across frames (age, level smoothing, continuity bonus);
+     - only tones older than 2 frames are reported.
+
+     Our version restricts the search to the part range (I05-R1) and maps the
+     tone level and harmonic score to `confidence`. **Licence:** Performous is
+     GPLv2+. We write our own TypeScript implementation of the method from
+     this description and from the literature; no code is copied or
+     translated from it, unless the project decides to adopt a
+     GPL-compatible licence (open question I05-Q1).
+  2. **MPM** (McLeod), own implementation or the `pitchy` library after
+     checking maintenance and size.
+  3. **YIN**.
+
+  The detectors can also be combined, e.g. harmonic grouping for the octave
+  decision and MPM/YIN for fine pitch.
   - Data: the synthetic fixtures from I06 (pure, harmonic-rich, noisy,
     vibrato, low bass E2–A2) and a few real sung notes recorded with
     permission (kept local).
@@ -89,6 +127,9 @@ drawn at capture time minus a fixed estimate and labelled "approximate".
 
 - **I05-K1** iOS ignores some processing flags and may change routing when
   recording. Test early on an iPhone with wired and USB-C headsets.
+- **I05-Q1** Project licence: keep a permissive/private licence and
+  reimplement the harmonic-grouping method independently (default), or adopt
+  GPLv2+ to allow porting Performous code directly?
 - **I05-K2** Headset mics on phones may apply their own processing. The
   input check (I07) must detect obvious cases (gated silence, heavy AGC).
 

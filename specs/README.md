@@ -1,7 +1,7 @@
 # PopPitch specs
 
 Incremental specs: each increment is a vertical slice that leaves the app
-usable and verifiable. Reference documents (01–04) are shared by all
+usable and verifiable. Reference documents (01–05) are shared by all
 increments.
 
 ## Index
@@ -13,6 +13,7 @@ increments.
 | [02 — Package format](02-package-format.md) | What the importer produces and the app consumes | Draft |
 | [03 — Time model](03-time-model.md) | Performance time, audio clock, latencies, capture | Draft |
 | [04 — Diagnostics](04-diagnostics.md) | Measurement definitions, thresholds, wording | Draft |
+| [05 — Visual design](05-visual-design.md) | Note highway, voice wave, animation rules | Draft |
 
 | Increment | Visible outcome | Status |
 |---|---|---|

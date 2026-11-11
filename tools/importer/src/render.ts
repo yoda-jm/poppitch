@@ -249,8 +249,11 @@ export async function renderSong(
     const expSlow = exp != null ? exp / rate : null;
     const renderLatencyMs =
       expSlow !== null && firstSound !== null ? (firstSound - expSlow) * 1000 : null;
-    if (renderLatencyMs !== null && Math.abs(renderLatencyMs) > 5)
-      failures.push(`${j.name}: render onset off by ${renderLatencyMs.toFixed(1)} ms vs MIDI`);
+    // Judged in performance time (what the singer and the highway see): audio ms × rate.
+    if (renderLatencyMs !== null && Math.abs(renderLatencyMs * rate) > 5)
+      failures.push(
+        `${j.name}: render onset off by ${(renderLatencyMs * rate).toFixed(1)} ms (performance time) vs MIDI`,
+      );
     files.set(j.name, {
       path: rel,
       firstOnsetSeconds: firstOnsetSeconds(y, SAMPLE_RATE),

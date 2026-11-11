@@ -190,14 +190,22 @@ export class HarmonicDetector implements PitchDetector {
       let bestScore = 0;
       for (let div = 2; div <= MAXHARM && Math.floor(k / div) > 1; div++) {
         const freq = peaks[k]!.freq / div;
+        // The fundamental itself must be present (not necessarily strong): otherwise a ghost
+        // at a submultiple steals the real note's harmonics (high voices, I05 2026-11-11).
+        // Compared with the strongest matching harmonic, so background noise does not count.
+        const f1 = match(Math.floor(k / div));
+        if (Math.abs(f1.freq / freq - 1) > 0.03) continue;
         let score = 0;
+        let strongest = peaks[k]!.db;
         for (let h = 1; h < div && h < 8; h++) {
           const p = match(Math.floor((k * h) / div));
           score--;
           if (p.db < -80 - off || Math.abs(p.freq / h / freq - 1) > 0.03) continue;
           if (h === 1) score += 4; // extra for the fundamental
           score += 2;
+          strongest = Math.max(strongest, p.db);
         }
+        if (f1.db < strongest - 30) continue;
         if (score > bestScore) {
           bestScore = score;
           bestDiv = div;
@@ -247,7 +255,12 @@ export class HarmonicDetector implements PitchDetector {
     return result;
   }
 
-  /** Finds a tone within the search range; prefers strong tones near 200–400 Hz and continuity. */
+  /**
+   * Finds a tone within the search range. Performous prefers tones near 300 Hz (karaoke voices);
+   * here the preference is centred on the searched range (the part's tessitura), flat over most of
+   * it, so high soprano notes are not beaten by weaker low tones. Ghost tones at a submultiple
+   * (1/2–1/4) of a stronger tone are ignored: they come from grouping that tone's harmonics.
+   */
   private findTone(): Tone | null {
     if (this.tones.length === 0) {
       this.oldFreq = 0;
@@ -255,19 +268,34 @@ export class HarmonicDetector implements PitchDetector {
     }
     let maxDb = -Infinity;
     for (const t of this.tones) maxDb = Math.max(maxDb, t.db);
+    const centre = Math.log2(Math.sqrt(this.minHz * this.maxHz));
+    const flat = Math.max(4, (12 * Math.log2(this.maxHz / this.minHz)) / 2 - 12);
     let best: Tone | null = null;
-    let bestScore = 0;
+    let bestScore = -Infinity;
     for (const t of this.tones) {
       if (t.db < maxDb - 20 || t.freq < this.minHz || t.age < MINAGE) continue;
       if (t.freq > this.maxHz) break;
-      let score = t.db - Math.max(180, Math.abs(t.freq - 300)) / 10;
+      if (this.isGhost(t)) continue;
+      const dist = Math.abs(12 * (Math.log2(t.freq) - centre));
+      let score = t.db - 1.5 * Math.max(0, dist - flat);
       if (this.oldFreq !== 0 && Math.abs(t.freq / this.oldFreq - 1) < 0.05) score += 10;
-      if (best && bestScore > score) break;
-      best = t;
-      bestScore = score;
+      if (score > bestScore) {
+        best = t;
+        bestScore = score;
+      }
     }
     this.oldFreq = best ? best.freq : 0;
     return best;
+  }
+
+  private isGhost(t: Tone): boolean {
+    for (const o of this.tones) {
+      if (o === t || o.db < t.db) continue;
+      const m = o.freq / t.freq;
+      const r = Math.round(m);
+      if (r >= 2 && r <= 4 && Math.abs(m / r - 1) < 0.03) return true;
+    }
+    return false;
   }
 }
 

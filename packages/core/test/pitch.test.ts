@@ -46,3 +46,40 @@ for (const sr of SRS) {
     });
   }
 }
+
+// Regression (2026-11-11): from E5 up, ghost tones at a submultiple of the note won (Performous'
+// 300 Hz preference and harmonics grouped under a fundamental that is not there).
+describe("harmonic: high soprano notes, plain and with vibrato", () => {
+  for (const sr of SRS)
+    for (const midi of [76, 77, 79, 81, 84])
+      for (const vib of [0, 0.5, 0.8])
+        for (const tilt of [1.1, 2.2])
+          it(`${sr} Hz, midi ${midi}, vibrato ±${vib * 100} c, tilt ${tilt}`, () => {
+            const x = renderVoice({
+              sampleRate: sr,
+              duration: 1.6,
+              tilt,
+              noise: 0.001,
+              segments: [
+                {
+                  start: 0,
+                  end: 1.6,
+                  midi: (t) => midi + vib * Math.sin(2 * Math.PI * 5.5 * t),
+                  amp: 0.3,
+                },
+              ],
+            });
+            const det = new HarmonicDetector({
+              sampleRate: sr,
+              ...rangeForPart({ minMidi: 58, maxMidi: 79 }),
+            });
+            const frames = detectAll(det, x).filter((f) => f.t > 0.2 && f.t < 1.4);
+            const cents = frames
+              .filter((f) => f.f0Hz !== null)
+              .map((f) => centsBetween(f.f0Hz!, midiToHz(midi)));
+            expect(cents.length / frames.length).toBeGreaterThan(0.95);
+            expect(cents.filter((v) => Math.abs(v) > 300).length).toBe(0);
+            // With vibrato, the raw median over a non-integer number of cycles is a few cents off.
+            expect(Math.abs(median(cents))).toBeLessThan(vib ? 10 : 5);
+          });
+});

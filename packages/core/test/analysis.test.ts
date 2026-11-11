@@ -165,6 +165,22 @@ describe("expression", () => {
 });
 
 describe("timing", () => {
+  it("voiced consonant (80 ms, 2 semitones low, −14 dB) before the vowel: attack on, timing at the vowel", () => {
+    // "m" on the beat-minus-80 ms, vowel exactly on the beat (choral practice).
+    const r = run(
+      [note("n", 1, 2, [57])],
+      [
+        { start: 0.92, end: 1.0, midi: steady(55), amp: 0.06 },
+        { start: 1.0, end: 2, midi: steady(57) },
+      ],
+    );
+    const n = get(r, "n");
+    expect(n.attackDirection).toBe("on");
+    expect(n.reasons).not.toContain("attackBelow");
+    expect(n.status).toBe("ok");
+    expect(Math.abs(n.onsetDeltaMs!)).toBeLessThan(r.hopSeconds * 1000 + 25);
+  });
+
   it("early and late onsets ±100 ms are measured within hop + 2 ms", () => {
     const r = run(
       [note("early", 1, 1.8, [57]), note("late", 3, 3.8, [59])],

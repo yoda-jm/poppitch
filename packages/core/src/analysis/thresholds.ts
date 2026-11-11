@@ -11,6 +11,10 @@ export interface Thresholds {
   minVoicedRunS: number;
   shortNoteS: number;
   attackWindowS: number;
+  /** Longest voiced consonant skipped before the vowel (s). */
+  consonantMaxS: number;
+  /** The vowel starts within this many dB of the note's level. */
+  vowelLevelDb: number;
   attackOnTargetCents: number;
   convergenceToleranceCents: number;
   convergenceHoldS: number;
@@ -46,6 +50,8 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   minVoicedRunS: 0.04,
   shortNoteS: 0.15,
   attackWindowS: 0.03,
+  consonantMaxS: 0.12,
+  vowelLevelDb: 6,
   attackOnTargetCents: 30,
   convergenceToleranceCents: 25,
   convergenceHoldS: 0.08,

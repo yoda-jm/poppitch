@@ -290,6 +290,22 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     const allInWindow: number[] = [];
     for (let i = lowerBound(frames, s); i < lowerBound(frames, e); i++) allInWindow.push(i);
     const meanConfidence = idx.length ? mean(idx.map((i) => frames[i]!.confidence)) : 0;
+
+    // --- Vowel onset (04 §2): a voiced consonant (m, n, l, v, z, j…) sounds first, quieter and
+    // usually lower. Choirs place it before the beat and the vowel on the beat, so the attack,
+    // convergence and timing are judged from the vowel: the first frame within vowelLevelDb of
+    // the note's level, at most consonantMaxS after the first voiced frame.
+    let vowelIdx = onIdx;
+    if (onIdx >= 0 && idx.length >= 4) {
+      const levels = idx.map((i) => frames[i]!.rmsDb).sort((a, b) => a - b);
+      const ref = levels[Math.floor(levels.length * 0.75)]!;
+      const tFirst = frames[onIdx]!.t;
+      for (const i of idx) {
+        vowelIdx = i;
+        if (frames[i]!.t >= tFirst + th.consonantMaxS) break;
+        if (frames[i]!.rmsDb >= ref - th.vowelLevelDb) break;
+      }
+    }
     const clippedShare = allInWindow.length
       ? allInWindow.filter((i) => frames[i]!.clipped).length / allInWindow.length
       : 0;
@@ -323,7 +339,7 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
       meanConfidence,
       targetMidi: target,
       divisiLine,
-      onsetSeconds: onIdx >= 0 ? frames[onIdx]!.t : null,
+      onsetSeconds: vowelIdx >= 0 ? frames[vowelIdx]!.t : null,
       onsetClear: onIdx >= 0 && onsetClear,
       onsetDeltaMs: null,
       attackCents: null,
@@ -352,7 +368,7 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
       continue;
     }
 
-    r.onsetDeltaMs = r.onsetClear ? (frames[onIdx]!.t - s) * 1000 : null;
+    r.onsetDeltaMs = r.onsetClear ? (frames[vowelIdx]!.t - s) * 1000 : null;
     r.releaseDeltaMs = (frames[offIdx]!.t - e) * 1000;
     const allCents = idx.map(cents);
     const noteMedian = median(allCents);
@@ -388,9 +404,11 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     }
 
     // --- Attack ---
-    const tOn = frames[onIdx]!.t;
+    const tOn = frames[vowelIdx]!.t;
     if (!gliss) {
-      const att = idx.filter((i) => frames[i]!.t <= tOn + th.attackWindowS).map(cents);
+      const att = idx
+        .filter((i) => frames[i]!.t >= tOn && frames[i]!.t <= tOn + th.attackWindowS)
+        .map(cents);
       if (att.length) {
         const a = median(att);
         r.attackCents = a;
@@ -431,6 +449,7 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     if (!gliss) {
       const tol = th.convergenceToleranceCents;
       for (let a = 0; a < idx.length; a++) {
+        if (frames[idx[a]!]!.t < tOn) continue;
         if (Math.abs(smooth(idx[a]!)) > tol) continue;
         const t0 = frames[idx[a]!]!.t;
         let holds = true;

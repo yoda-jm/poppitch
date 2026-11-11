@@ -17,15 +17,15 @@ increments.
 
 | Increment | Visible outcome | Status |
 |---|---|---|
-| [I01 — Foundation](increments/I01-foundation.md) | Project builds, tests, runs over HTTPS on the LAN | Draft |
-| [I02 — Score import](increments/I02-score-import.md) | `.mscz` → validated timeline (notes, lyrics, measures) | Draft |
-| [I03 — Audio rendering](increments/I03-audio-rendering.md) | Synchronized piano tracks "my part" / "the others" | Draft |
-| [I04 — Library and player](increments/I04-library-player.md) | Pick song + part, listen with scrolling notes and lyrics | Draft |
-| [I05 — Mic and live pitch](increments/I05-mic-live-pitch.md) | Live trace of your voice over the target notes | Draft |
-| [I06 — Take and analysis](increments/I06-take-analysis.md) | Per-note report: attack, convergence, sustain | Draft |
-| [I07 — Calibration and timing](increments/I07-calibration-timing.md) | Latency compensated, early/late verdicts | Draft |
-| [I08 — Takes and history](increments/I08-takes-history.md) | Saved takes, comparison, deletion, export | Draft |
-| [I09 — Private server](increments/I09-private-server.md) | App + songs served over HTTPS, restricted access | Draft |
+| [I01 — Foundation](increments/I01-foundation.md) | Project builds, tests, runs over HTTPS on the LAN | In progress |
+| [I02 — Score import](increments/I02-score-import.md) | `.mscz` → validated timeline (notes, lyrics, measures) | In progress |
+| [I03 — Audio rendering](increments/I03-audio-rendering.md) | Synchronized piano tracks "my part" / "the others" | In progress |
+| [I04 — Library and player](increments/I04-library-player.md) | Pick song + part, listen with scrolling notes and lyrics | In progress |
+| [I05 — Mic and live pitch](increments/I05-mic-live-pitch.md) | Live trace of your voice over the target notes | In progress |
+| [I06 — Take and analysis](increments/I06-take-analysis.md) | Per-note report: attack, convergence, sustain | In progress |
+| [I07 — Calibration and timing](increments/I07-calibration-timing.md) | Latency compensated, early/late verdicts | In progress |
+| [I08 — Takes and history](increments/I08-takes-history.md) | Saved takes, comparison, deletion, export | In progress |
+| [I09 — Private server](increments/I09-private-server.md) | App + songs served over HTTPS, restricted access | In progress |
 
 Build order: I01 → I09. I02/I03 and I04 may overlap once the package format
 (02) is frozen.

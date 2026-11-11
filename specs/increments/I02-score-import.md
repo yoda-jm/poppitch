@@ -1,6 +1,6 @@
 # I02 — Score import
 
-**Status:** Draft · **Depends on:** I01, 02, 03
+**Status:** In progress (implemented; I02-A4 and I03-S1/S2 pending) · **Depends on:** I01, 02, 03
 
 ## Goal
 

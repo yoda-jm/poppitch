@@ -1,6 +1,6 @@
 # I05 — Mic and live pitch
 
-**Status:** Draft · **Depends on:** I04
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** I04
 
 ## Goal
 
@@ -131,4 +131,8 @@ sing, is what lets singers correct themselves *while* singing. So:
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | I05-S1 | Harmonic-grouping detector (Performous port) and YIN both within ±5 cents on synthetic E2–E5, no octave error, silence rejected (24 tests). Harmonic detector chosen for live and offline use (much cheaper than YIN). |
+| 2026-11-11 | E2E fake mic | Live trace shown, mic indicator, stop. |
+| 2026-11-11 | I05-A2/A3/A4 | **Not verified yet** on real devices. |

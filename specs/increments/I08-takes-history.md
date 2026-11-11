@@ -1,6 +1,6 @@
 # I08 — Takes and history
 
-**Status:** Draft · **Depends on:** I06, I07
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** I06, I07
 
 ## Goal
 
@@ -59,4 +59,8 @@ Cloud sync, sharing with a choir leader, long-term trends (backlog).
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | E2E | Take saved after Check and reopened from "Mes prises"; delete-all removes the IndexedDB database. |
+| 2026-11-11 | Deviation | Optional take audio is stored as 16-bit PCM at half rate (~5 MB/min), not compressed; compression is a follow-up. Stored-take replay plays the voice only. |
+| 2026-11-11 | I08-A1/A2/R4 | **Not verified yet**: comparison of real takes, ZIP export/import round trip in a browser. |

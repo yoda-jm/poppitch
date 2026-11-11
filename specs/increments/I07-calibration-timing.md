@@ -1,6 +1,6 @@
 # I07 — Calibration and timing
 
-**Status:** Draft · **Depends on:** I05 (can start right after I05, in
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** I05 (can start right after I05, in
 parallel with I06, because live sync in I05 benefits from it)
 
 ## Goal
@@ -147,4 +147,8 @@ Per 04 §3 and §5:
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | I07-A1 | Round trip 20/80/250 ms recovered within ±1 ms with noise and reverb; silent recording rejected. Click-sync detects a 30 ms anticipation within ±5 ms. |
+| 2026-11-11 | Wizard | All steps implemented (input check, loopback, clicks, by ear, audio/visual, summary); profile invalidated on device change. |
+| 2026-11-11 | I07-A2/A3/A4 | **Not verified yet**: needs real headsets and phones. |

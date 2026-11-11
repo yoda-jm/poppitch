@@ -10,7 +10,19 @@ server.
 
 ## Status
 
-Specification phase. The incremental specs live in [`specs/`](specs/README.md).
+v1 increments I01–I09 implemented; see [`specs/`](specs/README.md) for what is verified and
+what still needs real-device testing. Setup and commands: [`docs/dev-setup.md`](docs/dev-setup.md).
+Deployment: [`docs/deployment.md`](docs/deployment.md).
+
+Quick start:
+
+```sh
+npm ci
+cp .env.example .env    # point POPPITCH_TRACKS_DIR to your scores
+npm run import -- --all
+npm run dev             # http://localhost:5173
+```
+
 The original brief is kept in
 [`docs/PopPitch-Claude-Code-Spec.md`](docs/PopPitch-Claude-Code-Spec.md); where
 they differ, the specs win.
@@ -37,6 +49,6 @@ Anything local goes through `.env` or the ignored folders.
 - MuseScore Studio 4.x command line (`mscore`), usable headless
   (`QT_QPA_PLATFORM=offscreen`)
 - FluidSynth and a General MIDI soundfont (piano rendering)
-- ffmpeg (encoding and audio checks)
+- `lame` (MP3 encoding) and ffmpeg (audio checks)
 
-Commands (`npm run import`, `npm run dev`, ...) arrive with increments I01–I03.
+Licence: GPL-2.0-or-later (the pitch analyzer is ported from Performous).

@@ -1,6 +1,6 @@
 # I01 — Foundation
 
-**Status:** Draft · **Depends on:** — 
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** — 
 
 ## Goal
 
@@ -69,4 +69,8 @@ Unit: config loading. E2E: shell loads, navigation works, no console error.
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | I01-A1 | `npm run lint`, `typecheck`, `test`, `build` pass. Vite 7 / Vitest 3 pinned (no AVX2 on the dev CPU). |
+| 2026-11-11 | I01-A3 | App name from `/config.json` (runtime) or `VITE_APP_NAME`. |
+| 2026-11-11 | I01-A2 | **Not verified yet**: needs a real Android phone and iPhone. `npm run dev:cert` creates a LAN certificate. |

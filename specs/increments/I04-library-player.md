@@ -1,6 +1,6 @@
 # I04 — Library and player
 
-**Status:** Draft · **Depends on:** I01, I03 (or hand-made fixture packages)
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** I01, I03 (or hand-made fixture packages)
 
 ## Goal
 
@@ -79,4 +79,8 @@ Microphone, analysis, takes.
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | E2E (Chrome, fixtures) | Song list, part choice, navigation without console errors; playback advances measures; stop works. |
+| 2026-11-11 | Visual check (screenshots, phone and desktop sizes) | Highway with fixed playhead, divisi bars, lyrics and karaoke line render on Ref A. |
+| 2026-11-11 | I04-A1/A2/A3 | **Not verified yet**: listening check and sync page on real phones; loop drift test by ear. Decoder offset is measured and corrected automatically at load time (`firstOnsetSeconds`). |

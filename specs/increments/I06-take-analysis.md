@@ -1,6 +1,6 @@
 # I06 — Take and analysis
 
-**Status:** Draft · **Depends on:** I05, 04
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** I05, 04
 
 ## Goal
 
@@ -93,4 +93,10 @@ silenced.
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | I06-A1 | Synthetic suite: 27 analysis tests pass (intonation offsets, attack/convergence, vibrato, glissando, drift, timing, rests, consonants, clipping, low bass, octave, leakage, divisi, legato, continuous singing). |
+| 2026-11-11 | I06-A2 | E2E with Chrome's fake mic: in-tune A3 drone → notes "juste"; 60 cents flat → "Tenue nettement basse", never "neighbouring note". |
+| 2026-11-11 | I06-A4 | E2E: no request other than same-origin code during a take. |
+| 2026-11-11 | Bugs found by E2E | Recorder got detached chunks (fixed); noise floor taken from the voice in pause-free takes (fixed, regression test added). |
+| 2026-11-11 | I06-A3 | **Not verified yet**: real takes by singers; thresholds still initial defaults. |

@@ -1,6 +1,6 @@
 # I03 — Audio rendering
 
-**Status:** Draft · **Depends on:** I02
+**Status:** In progress (implemented; S1 real-browser table and S2 pending) · **Depends on:** I02
 
 ## Goal
 

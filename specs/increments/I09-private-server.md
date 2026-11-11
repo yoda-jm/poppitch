@@ -1,6 +1,6 @@
 # I09 — Private server
 
-**Status:** Draft · **Depends on:** I04 (usable earlier for phone tests)
+**Status:** In progress (implemented, real-device checks pending) · **Depends on:** I04 (usable earlier for phone tests)
 
 ## Goal
 
@@ -65,4 +65,8 @@ accounts, uploads from the browser.
 
 ## Validation log
 
-_Empty._
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-11 | Container (local) | 401 without/with wrong credentials; 200 with; CSP, Permissions-Policy, nosniff, no-referrer on every response; JSON/MP3/JS MIME types; 206 range on MP3; import reports and failed imports 404; deep link → app. |
+| 2026-11-11 | Publish (local target) | Two releases published, image built from the published folder, served, rollback switched `current` in seconds. |
+| 2026-11-11 | I09-A1/A2 | **Not verified yet**: no server configured; real phones over mobile data. |

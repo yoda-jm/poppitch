@@ -107,7 +107,10 @@ export function parseMusicXml(xml: string): XmlScore {
     childText(child(root, "work") ?? {}, "work-title"),
     childText(root, "movement-title"),
   ].map((s) => s.trim());
-  const title = titleCandidates.find((t) => t && !/^untitled/i.test(t)) ?? null;
+  const title =
+    titleCandidates.find(
+      (t) => t && !/^(untitled|partition sans titre|sans titre|titre)$|^untitled/i.test(t),
+    ) ?? null;
 
   const partInfo = new Map<string, Omit<XmlPart, "measures" | "staves" | "hasUnpitched">>();
   for (const sp of find(root, ["part-list", "score-part"])) {

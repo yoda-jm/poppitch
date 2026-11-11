@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
-import { checkTake, initSettings } from "./helpers";
+import { checkTake, initSettings, leavePractice } from "./helpers";
 
 const UPLOADS = join(import.meta.dirname, ".uploads");
 
@@ -12,6 +12,7 @@ test("a take is sent to the organiser's drop box only on an explicit click", asy
   rmSync(UPLOADS, { recursive: true, force: true });
   await checkTake(page);
   expect(existsSync(UPLOADS)).toBe(false); // nothing leaves the device on its own
+  await leavePractice(page);
   await page.getByRole("navigation").getByRole("link", { name: "Mes prises" }).click();
   await page.getByRole("button", { name: "Envoyer mes prises à l’organisateur" }).click();
   await page.getByRole("textbox").fill("test e2e");
@@ -45,6 +46,7 @@ test("from the report, the take is sent with its audio even when audio is not ke
   expect(pcm).toBeDefined();
   expect(zip[pcm!]!.length).toBeGreaterThan(100_000);
   // Not kept locally: the saved take has no audio.
+  await leavePractice(page);
   await page.getByRole("navigation").getByRole("link", { name: "Mes prises" }).click();
   await expect(page.getByText("avec audio")).toHaveCount(0);
 });

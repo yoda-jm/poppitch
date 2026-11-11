@@ -149,12 +149,19 @@ export class PracticeController {
       this.litFrames.clear();
       this.set({ rate: segmentRate(seg) });
     };
-    this.player.onStop = (_p, reason) => {
+    this.player.onStop = (p, reason) => {
       this.releaseWakeLock();
       this.stopReplay();
-      if (this.snap.mode === "check") this.finishRecording();
+      if (this.snap.mode === "check") {
+        // Stopped by the singer: only what was played is judged (not the rest as "missed").
+        if (reason === "user")
+          this.recRange = {
+            from: this.recRange.from,
+            to: Math.max(this.recRange.from, Math.min(this.recRange.to, p)),
+          };
+        this.finishRecording();
+      }
       this.set({ playing: false, mode: "idle", rate: 1 });
-      void reason;
     };
     this.applyVolumes();
   }

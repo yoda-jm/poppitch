@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { collectErrors, initSettings } from "./helpers";
+import { collectErrors, initSettings, leavePractice } from "./helpers";
 
 test("first run shows the welcome screen", async ({ page }) => {
   await page.goto("/");
@@ -20,6 +20,8 @@ test.describe("with settings", () => {
     await page.getByRole("button", { name: "Tenor" }).click();
     await expect(page).toHaveURL(/#\/practice\/basic-satb\/tenor/);
     await expect(page.getByRole("heading", { name: "Basic SATB" })).toBeVisible();
+    // Practice is full screen: the back button returns to the songs and their navigation.
+    await leavePractice(page);
     for (const name of ["Mes prises", "Réglages", "Calibrer", "Morceaux"]) {
       await page.getByRole("navigation").getByRole("link", { name }).click();
     }

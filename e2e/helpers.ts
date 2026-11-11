@@ -32,3 +32,9 @@ export async function checkTake(page: Page, whilePlaying?: () => Promise<void>):
   await page.getByRole("heading", { name: "Résumé" }).waitFor({ timeout: 90_000 });
   return requests;
 }
+
+/** Leaves the full-screen practice view with its back button. */
+export async function leavePractice(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "Retour" }).first().click();
+  await page.getByRole("navigation").waitFor();
+}

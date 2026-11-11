@@ -63,6 +63,17 @@ export function HighwayCanvas({ getState, onTapNote, onScrub, className, ariaLab
       if (down && !down.moved && tapRef.current) tapRef.current(h.hitTest(e.offsetX, e.offsetY));
       down = null;
     };
+    // Wheel / trackpad (incl. horizontal swipes on a Mac mouse or trackpad): move in the song.
+    const onWheel = (e: WheelEvent) => {
+      const s = stateRef.current();
+      if (!s || !scrubRef.current) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientWidth : 1;
+      const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+      if (!d) return;
+      e.preventDefault();
+      scrubRef.current(d / s.pxPerSecond);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
@@ -70,6 +81,7 @@ export function HighwayCanvas({ getState, onTapNote, onScrub, className, ariaLab
       cancelAnimationFrame(raf);
       ro.disconnect();
       mq.removeEventListener("change", onTheme);
+      canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);

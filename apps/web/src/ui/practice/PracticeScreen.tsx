@@ -7,7 +7,9 @@ import { approx, num, t } from "../../i18n/i18n";
 import type { HighwayState, NoteMarker } from "../../render/highway";
 import { compactAudio, newTakeId, saveTake, sendTakes, type TakeRecord } from "../../storage/takes";
 import { HighwayCanvas } from "../HighwayCanvas";
+import { Icon } from "../Icon";
 import { ReportView } from "../ReportView";
+import { Timeline } from "./Timeline";
 import { PracticeController, passRates, type Snapshot } from "./controller";
 
 interface Props {
@@ -101,7 +103,6 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const [scrubNow, setScrubNow] = useState<number | null>(null);
   const [hud, setHud] = useState({ measure: measures[0]!.number, lyric: "", now: 0 });
-  const [showMix, setShowMix] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   /**
    * The last take as saved, plus its recording (kept in memory only, for replay). Lets the
@@ -141,7 +142,15 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     setScrubNow(results[results.length - 1]!.from);
     const take = ctrl.lastTake;
     const id = newTakeId();
-    const label = `${measures[fromOcc]!.number}–${measures[toOcc]!.number}`;
+    // What was actually sung (a check may start mid-song or be stopped early).
+    const sungFrom = Math.min(...results.map((r) => r.from));
+    const sungTo = Math.max(...results.map((r) => r.to));
+    const occOf = (x: number) => {
+      let i = 0;
+      while (i + 1 < measures.length && measures[i + 1]!.startSeconds <= x) i++;
+      return i;
+    };
+    const label = `${measures[occOf(sungFrom)]!.number}–${measures[occOf(Math.max(sungFrom, sungTo - 0.01))]!.number}`;
     const record: TakeRecord = {
       schema: 1,
       id,
@@ -151,7 +160,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       contentHash: m.contentHash,
       partId: part.id,
       partLabel: part.label,
-      range: { from: range.from, to: range.to, label },
+      range: { from: sungFrom, to: sungTo, label },
       strictness: getSettings().strictness,
       pitchToleranceCents: getSettings().pitchToleranceCents,
       calibrated: snap.calibrated,
@@ -324,29 +333,154 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
   const tempo =
     m.tempoMap.length === 1 ? `♩=${num(m.tempoMap[0]!.bpm)}` : t("practice.tempoChanges");
 
+  // ---- Navigation in the song (transport buttons, timeline, keyboard, wheel) ----
+  const nowSeconds = () =>
+    view === "report" && !ctrl.player.playing ? (scrubNow ?? range.from) : ctrl.displayNow();
+  const occIndexAt = (s: number) => {
+    let i = 0;
+    while (i + 1 < measures.length && measures[i + 1]!.startSeconds <= s + 0.01) i++;
+    return i;
+  };
+  /** Moves to `p`. While listening, playback restarts there; during a check, moving is off. */
+  const go = (p: number) => {
+    const q = Math.max(0, Math.min(measures[measures.length - 1]!.endSeconds - 0.05, p));
+    if (snap.playing) {
+      if (snap.mode !== "listen") return;
+      ctrl.stop();
+      ctrl.seek(q);
+      void ctrl.play("listen", q >= range.from && q < range.to ? range : wholeRange, loop);
+      return;
+    }
+    if (view === "report") setScrubNow(q);
+    else ctrl.seek(q);
+  };
+  const wholeRange = { from: 0, to: measures[measures.length - 1]!.endSeconds };
+  const goStart = () => {
+    const n = nowSeconds();
+    go(n > range.from + 0.3 || n < range.from - 0.01 ? range.from : 0);
+  };
+  const goPrev = () => {
+    const n = nowSeconds();
+    const i = occIndexAt(n);
+    go(
+      n - measures[i]!.startSeconds > 0.4
+        ? measures[i]!.startSeconds
+        : measures[Math.max(0, i - 1)]!.startSeconds,
+    );
+  };
+  const goNext = () => {
+    const i = occIndexAt(nowSeconds());
+    if (i + 1 < measures.length) go(measures[i + 1]!.startSeconds);
+  };
+  /** Whole song and moved into it: a check starts at the current measure, not at the top. */
+  const checkRange = () => {
+    const whole = fromOcc === 0 && toOcc === measures.length - 1 && !loop;
+    const p = ctrl.player.position;
+    return whole && p > 0.5 ? { from: measures[occIndexAt(p)]!.startSeconds, to: range.to } : range;
+  };
+  const listen = () => {
+    setView("live");
+    void ctrl.play("listen", range, loop);
+  };
+  const check = () => {
+    setView("live");
+    void ctrl.play("check", checkRange(), loop);
+  };
+  const setRange = (a: number, b: number) => {
+    setFromOcc(a);
+    setToOcc(b);
+    if (!snap.playing) ctrl.seek(measures[a]!.startSeconds);
+  };
+  const wholeSong = () => {
+    setFromOcc(0);
+    setToOcc(measures.length - 1);
+    setLoop(false);
+    if (!snap.playing) ctrl.seek(0);
+  };
+
+  // Keyboard shortcuts (ignored while typing in a field).
+  const keys = useRef({
+    listen,
+    check,
+    goStart,
+    goPrev,
+    goNext,
+    stop: () => ctrl.stop(),
+    toggleLoop: () => setLoop((x) => !x),
+    playing: snap.playing,
+  });
+  keys.current = {
+    listen,
+    check,
+    goStart,
+    goPrev,
+    goNext,
+    stop: () => ctrl.stop(),
+    toggleLoop: () => setLoop((x) => !x),
+    playing: snap.playing,
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.closest("input, select, textarea, [role=slider]") || e.metaKey || e.ctrlKey || e.altKey)
+      )
+        return;
+      const k = keys.current;
+      if (e.key === " ") {
+        if (k.playing) k.stop();
+        else k.listen();
+      } else if (e.key === "r" || e.key === "R") {
+        if (!k.playing) k.check();
+      } else if (e.key === "ArrowLeft") k.goPrev();
+      else if (e.key === "ArrowRight") k.goNext();
+      else if (e.key === "Home") k.goStart();
+      else if (e.key === "l" || e.key === "L") {
+        if (!k.playing) k.toggleLoop();
+      } else if (e.key === "Escape") {
+        if (k.playing) k.stop();
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Side panel: always shown on wide screens; a bottom sheet on narrow ones.
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    if (results) setSheet(true);
+  }, [results]);
+  const showReport = view === "report" && results && seg;
+  const rangeLabel =
+    fromOcc === 0 && toOcc === measures.length - 1
+      ? t("practice.wholeSong")
+      : t("practice.rangeLabel", { a: occLabel(fromOcc), b: occLabel(toOcc) });
+
   return (
-    <div className="practice">
-      <header className="practice-head">
-        <div className="title-block">
-          <a className="back" href={href({ name: "songs" })} aria-label={t("common.back")}>
-            ◀
-          </a>
-          <div>
-            <h1 className="song-title">{m.title}</h1>
-            <p className="meta">
-              {part.label} · {t("practice.measure", { n: hud.measure })} · {tempo}
-              {part.range
-                ? ` · ${midiName(part.range.minMidi)}–${midiName(part.range.maxMidi)}`
-                : ""}
-            </p>
-          </div>
+    <div className={`practice${sheet ? " sheet-open" : ""}`}>
+      <header className="p-top">
+        <a className="icon-btn" href={href({ name: "songs" })} aria-label={t("common.back")}>
+          <Icon name="back" />
+        </a>
+        <div className="p-title">
+          <h1 className="song-title">{m.title}</h1>
+          <p className="meta">
+            <span className="pill">{part.label}</span>
+            <span>{t("practice.measure", { n: hud.measure })}</span>
+            <span>{tempo}</span>
+            {part.range && (
+              <span className="hide-narrow">
+                {midiName(part.range.minMidi)}–{midiName(part.range.maxMidi)}
+              </span>
+            )}
+          </p>
         </div>
         <div className="mic-status">
           {snap.micOn ? (
             <button className="mic-on" onClick={() => ctrl.closeMic()} aria-label={t("mic.stop")}>
-              <span className="dot" aria-hidden="true">
-                ●
-              </span>
+              <span className="dot" aria-hidden="true" />
               <span
                 className="level"
                 style={{ width: `${Math.round(Math.min(1, snap.level * 1.5) * 100)}%` }}
@@ -354,29 +488,34 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               {t("mic.on")}
             </button>
           ) : (
-            <button className="btn small ghost" onClick={() => void ctrl.openMic()}>
+            <button className="btn small ghost on-dark" onClick={() => void ctrl.openMic()}>
+              <Icon name="mic" size={18} />
               {t("mic.showVoice")}
             </button>
           )}
         </div>
       </header>
 
-      {snap.micError && <MicErrorBanner kind={snap.micError} />}
-      {snap.micOn && snap.micBluetooth && <p className="banner warn">{t("mic.bluetooth")}</p>}
-      {snap.micOn && snap.micForcedOn.length > 0 && (
-        <p className="banner">
-          {t("mic.forcedOn", { list: snap.micForcedOn.map((x) => t(`mic.flag.${x}`)).join(", ") })}
-        </p>
-      )}
-      {snap.micOn && !snap.calibrated && (
-        <p className="banner">
-          {t("practice.notCalibrated")}{" "}
-          <a href={href({ name: "calibration" })}>{t("practice.calibrateNow")}</a>
-        </p>
-      )}
-      {snap.ownGuideWarning && <p className="banner warn">{t("practice.ownGuideWarning")}</p>}
+      <div className="p-banners">
+        {snap.micError && <MicErrorBanner kind={snap.micError} />}
+        {snap.micOn && snap.micBluetooth && <p className="banner warn">{t("mic.bluetooth")}</p>}
+        {snap.micOn && snap.micForcedOn.length > 0 && (
+          <p className="banner">
+            {t("mic.forcedOn", {
+              list: snap.micForcedOn.map((x) => t(`mic.flag.${x}`)).join(", "),
+            })}
+          </p>
+        )}
+        {snap.micOn && !snap.calibrated && (
+          <p className="banner">
+            {t("practice.notCalibrated")}{" "}
+            <a href={href({ name: "calibration" })}>{t("practice.calibrateNow")}</a>
+          </p>
+        )}
+        {snap.ownGuideWarning && <p className="banner warn">{t("practice.ownGuideWarning")}</p>}
+      </div>
 
-      <div className="highway-wrap">
+      <div className="p-stage">
         <HighwayCanvas
           className="highway"
           getState={getState}
@@ -384,6 +523,11 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           onScrub={onScrub}
           ariaLabel={t("practice.highwayLabel")}
         />
+        {settings.showLyrics && hud.lyric && (
+          <p className="lyric-line" aria-live="off">
+            {hud.lyric}
+          </p>
+        )}
         {snap.analyzing !== null && (
           <div className="overlay" role="status">
             <p>{t("practice.analyzing")}</p>
@@ -391,165 +535,115 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           </div>
         )}
       </div>
-      {settings.showLyrics && (
-        <p className="lyric-line" aria-live="off">
-          {hud.lyric || " "}
-        </p>
-      )}
 
-      <section className="transport" aria-label={t("practice.transport")}>
-        <div className="row wrap">
+      <Timeline
+        measures={measures}
+        fromOcc={fromOcc}
+        toOcc={toOcc}
+        loop={loop}
+        disabled={snap.playing && snap.mode === "check"}
+        getNow={nowSeconds}
+        onSeek={go}
+        onRange={(a, b) => !snap.playing && setRange(a, b)}
+      />
+
+      <footer className="p-transport" aria-label={t("practice.transport")}>
+        <div className="t-group">
+          <button
+            className="icon-btn"
+            onClick={goStart}
+            aria-label={t("practice.toStart")}
+            title={t("practice.toStart") + " (Début)"}
+          >
+            <Icon name="toStart" />
+          </button>
+          <button
+            className="icon-btn"
+            onClick={goPrev}
+            aria-label={t("practice.prevMeasure")}
+            title={t("practice.prevMeasure") + " (←)"}
+          >
+            <Icon name="prev" />
+          </button>
           {snap.playing ? (
-            <button className="btn big" onClick={() => ctrl.stop()}>
-              ■ {t("practice.stop")}
+            <button className="btn big t-main" onClick={() => ctrl.stop()} title="Espace">
+              <Icon name="stop" />
+              {t("practice.stop")}
             </button>
           ) : (
             <>
               <button
-                className="btn big"
+                className="btn big t-main"
                 disabled={snap.loadingRates !== null}
-                onClick={() => {
-                  setView("live");
-                  void ctrl.play("listen", range, loop);
-                }}
+                onClick={listen}
+                title="Espace"
               >
-                ▶ {t("practice.listen")}
+                <Icon name="play" />
+                {t("practice.listen")}
               </button>
               <button
-                className="btn big accent"
+                className="btn big accent t-main"
                 disabled={snap.loadingRates !== null}
-                onClick={() => {
-                  setView("live");
-                  void ctrl.play("check", range, loop);
-                }}
+                onClick={check}
+                title="R"
               >
-                ● {t("practice.check")}
+                <Icon name="record" />
+                {t("practice.check")}
               </button>
             </>
           )}
+          <button
+            className="icon-btn"
+            onClick={goNext}
+            aria-label={t("practice.nextMeasure")}
+            title={t("practice.nextMeasure") + " (→)"}
+          >
+            <Icon name="next" />
+          </button>
+        </div>
+        <div className="t-group t-status">
+          {snap.mode === "check" && snap.playing ? (
+            <span className="rec" role="status">
+              <span className="rec-dot" aria-hidden="true" />
+              {t("practice.recording", { s: num(snap.recordingSeconds) })}
+            </span>
+          ) : (
+            <button
+              className={`chip${loop ? " selected" : ""}`}
+              aria-pressed={loop}
+              disabled={snap.playing}
+              onClick={() => setLoop((x) => !x)}
+              title="L"
+            >
+              <Icon name="loop" size={16} /> {t("practice.loop")}
+            </button>
+          )}
+          <span className="range-label">{rangeLabel}</span>
           {snap.playing && snap.rate < 1 && (
             <span className="chip selected" role="status">
               {t("practice.passSpeed", { pct: num(snap.rate * 100) })}
             </span>
           )}
           {snap.mode === "check" && snap.playing && (
-            <>
-              <span className="rec" role="status">
-                ● {t("practice.recording", { s: num(snap.recordingSeconds) })}
-              </span>
-              <label className="toggle small">
-                <input
-                  type="checkbox"
-                  checked={snap.ownGuideWarning}
-                  onChange={(e) => ctrl.setOwnGuideDuringCheck(e.target.checked)}
-                />
-                {t("practice.hearMyPart")}
-              </label>
-            </>
-          )}
-          {results && view === "live" && !snap.playing && (
-            <button className="btn ghost" onClick={() => setView("report")}>
-              {t("practice.showReport")}
-            </button>
-          )}
-          {view === "report" && (
-            <button className="btn ghost" onClick={() => setView("live")}>
-              {t("practice.backToLive")}
-            </button>
+            <label className="toggle small">
+              <input
+                type="checkbox"
+                checked={snap.ownGuideWarning}
+                onChange={(e) => ctrl.setOwnGuideDuringCheck(e.target.checked)}
+              />
+              {t("practice.hearMyPart")}
+            </label>
           )}
         </div>
-        <div className="row wrap">
-          <label>
-            {t("practice.from")}{" "}
-            <select
-              value={fromOcc}
-              disabled={snap.playing}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setFromOcc(v);
-                if (v > toOcc) setToOcc(v);
-                ctrl.seek(measures[v]!.startSeconds);
-              }}
-            >
-              {measures.map((_, i) => (
-                <option key={i} value={i}>
-                  {occLabel(i)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("practice.to")}{" "}
-            <select
-              value={toOcc}
-              disabled={snap.playing}
-              onChange={(e) => setToOcc(Math.max(fromOcc, Number(e.target.value)))}
-            >
-              {measures.map((_, i) => (
-                <option key={i} value={i} disabled={i < fromOcc}>
-                  {occLabel(i)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={loop}
-              disabled={snap.playing}
-              onChange={(e) => setLoop(e.target.checked)}
-            />
-            {t("practice.loop")}
-          </label>
-          <button
-            className="btn small ghost"
-            disabled={snap.playing}
-            onClick={() => {
-              setFromOcc(0);
-              setToOcc(measures.length - 1);
-              setLoop(false);
-              ctrl.seek(0);
-            }}
-          >
-            {t("practice.wholeSong")}
-          </button>
-          <button
-            className="btn small ghost"
-            onClick={() => setShowMix((x) => !x)}
-            aria-expanded={showMix}
-          >
-            {t("practice.mix")}
-          </button>
-        </div>
-        {sections.length > 0 && (
-          <div className="row wrap">
-            {sections.map((s) => (
-              <button
-                key={s.i}
-                className="chip"
-                disabled={snap.playing}
-                onClick={() => {
-                  setFromOcc(s.i);
-                  const next = sections.find((x) => x.i > s.i);
-                  setToOcc(next ? next.i - 1 : measures.length - 1);
-                  ctrl.seek(measures[s.i]!.startSeconds);
-                }}
-              >
-                {s.mark}
-              </button>
-            ))}
-          </div>
-        )}
-        {rates.length > 1 && (
-          <div className="row wrap speed-row">
-            <span>{t("practice.speed")}</span>
+        <div className="t-group t-right">
+          {rates.length > 1 && (
             <div className="segmented" role="radiogroup" aria-label={t("practice.speed")}>
               {rates.map((r) => (
                 <button
                   key={r}
                   role="radio"
                   aria-checked={settings.playbackRate === r}
-                  className={`chip${settings.playbackRate === r ? " selected" : ""}`}
+                  className={settings.playbackRate === r ? "selected" : ""}
                   disabled={snap.playing}
                   onClick={() => updateSettings({ playbackRate: r })}
                 >
@@ -557,26 +651,44 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
                 </button>
               ))}
             </div>
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={settings.progressiveLoop}
-                disabled={snap.playing}
-                onChange={(e) => updateSettings({ progressiveLoop: e.target.checked })}
-              />
-              {t("practice.progressive")}
-            </label>
-            {settings.progressiveLoop && (
-              <span className="small muted">
-                {loop
-                  ? t("practice.progressiveHelp", {
-                      list: passRates(rates, settings.playbackRate, true).map(pct).join(" → "),
-                    })
-                  : t("practice.loop") + " ?"}
-              </span>
-            )}
-          </div>
-        )}
+          )}
+          {results && !snap.playing && (
+            <button
+              className={`btn small${view === "report" ? " accent" : ""}`}
+              onClick={() => {
+                setView(view === "report" ? "live" : "report");
+                setSheet(true);
+              }}
+            >
+              <Icon name="chart" size={18} />
+              {view === "report" ? t("practice.backToLive") : t("practice.showReport")}
+            </button>
+          )}
+          <button
+            className="icon-btn panel-toggle"
+            aria-expanded={sheet}
+            aria-label={t("practice.options")}
+            onClick={() => setSheet((x) => !x)}
+          >
+            <Icon name="sliders" />
+          </button>
+        </div>
+      </footer>
+
+      <aside
+        className="p-panel"
+        aria-label={showReport ? t("report.summary") : t("practice.options")}
+      >
+        <div className="panel-head">
+          <h2>{showReport ? t("practice.reportTitle") : t("practice.options")}</h2>
+          <button
+            className="icon-btn panel-close"
+            aria-label={t("common.close")}
+            onClick={() => setSheet(false)}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
         {snap.loadingRates && (
           <p className="small" role="status">
             {t("practice.loadingSlow", {
@@ -585,59 +697,159 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
             })}
           </p>
         )}
-        {showMix && <MixPanel />}
-      </section>
-
-      {view === "report" && results && seg && (
-        <>
-          {results.length > 1 && (
-            <div className="row wrap" role="tablist">
-              {results.map((r, i) => (
-                <button
-                  key={r.segmentId}
-                  role="tab"
-                  aria-selected={i === segIdx}
-                  className={`chip${i === segIdx ? " selected" : ""}`}
-                  onClick={() => {
-                    setSegIdx(i);
-                    setScrubNow(r.from);
-                  }}
-                >
-                  {t("practice.pass", { n: i + 1 })}
+        {showReport && seg && results ? (
+          <div className="panel-body">
+            {results.length > 1 && (
+              <div className="row wrap" role="tablist">
+                {results.map((r, i) => (
+                  <button
+                    key={r.segmentId}
+                    role="tab"
+                    aria-selected={i === segIdx}
+                    className={`chip${i === segIdx ? " selected" : ""}`}
+                    onClick={() => {
+                      setSegIdx(i);
+                      setScrubNow(r.from);
+                    }}
+                  >
+                    {t("practice.pass", { n: i + 1 })}
+                  </button>
+                ))}
+              </div>
+            )}
+            {saved && <p className="muted small">{t("practice.saved")}</p>}
+            <ReportView
+              report={seg.report}
+              notes={song.timeline.notes}
+              selectedNoteId={selectedNote}
+              onSelectNote={(id) => {
+                setSelectedNote(id);
+                const n = song.timeline.notes.find((x) => x.id === id);
+                if (n) setScrubNow(Math.max(0, n.startSeconds - 1));
+              }}
+              onReplay={(a, b) => void ctrl.replay(a, b, seg.segmentId)}
+              onReplayAll={() => void ctrl.replay(seg.from, seg.to, seg.segmentId)}
+              rate={seg.rate ?? 1}
+              onLoop={loopRange}
+              onWork={(a, b, okShare) => {
+                // Start slow when most of it is off, a bit slow otherwise; speed up each pass.
+                const slowest = rates[rates.length - 1]!;
+                const start = okShare < 0.5 ? slowest : (rates.find((r) => r < 1) ?? 1);
+                updateSettings({ playbackRate: start, progressiveLoop: rates.length > 1 });
+                loopRange(a, b);
+              }}
+            />
+            {lastSent.current && <SendTake take={lastSent.current} />}
+            {seg.report.summary.calibrated ? null : (
+              <p className="muted small">
+                {t("practice.latencyUsed", { ms: approx(snap.latencyMs, 5) })}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="panel-body">
+            <section className="panel-section">
+              <h3>{t("practice.passage")}</h3>
+              <div className="range-selects">
+                <label>
+                  {t("practice.from")}
+                  <select
+                    value={fromOcc}
+                    disabled={snap.playing}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setRange(v, Math.max(v, toOcc));
+                    }}
+                  >
+                    {measures.map((_, i) => (
+                      <option key={i} value={i}>
+                        {occLabel(i)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("practice.to")}
+                  <select
+                    value={toOcc}
+                    disabled={snap.playing}
+                    onChange={(e) => setToOcc(Math.max(fromOcc, Number(e.target.value)))}
+                  >
+                    {measures.map((_, i) => (
+                      <option key={i} value={i} disabled={i < fromOcc}>
+                        {occLabel(i)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="row wrap">
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={loop}
+                    disabled={snap.playing}
+                    onChange={(e) => setLoop(e.target.checked)}
+                  />
+                  {t("practice.loop")}
+                </label>
+                <button className="chip" disabled={snap.playing} onClick={wholeSong}>
+                  {t("practice.wholeSong")}
                 </button>
-              ))}
-            </div>
-          )}
-          {saved && <p className="muted small">{t("practice.saved")}</p>}
-          <ReportView
-            report={seg.report}
-            notes={song.timeline.notes}
-            selectedNoteId={selectedNote}
-            onSelectNote={(id) => {
-              setSelectedNote(id);
-              const n = song.timeline.notes.find((x) => x.id === id);
-              if (n) setScrubNow(Math.max(0, n.startSeconds - 1));
-            }}
-            onReplay={(a, b) => void ctrl.replay(a, b, seg.segmentId)}
-            onReplayAll={() => void ctrl.replay(seg.from, seg.to, seg.segmentId)}
-            rate={seg.rate ?? 1}
-            onLoop={loopRange}
-            onWork={(a, b, okShare) => {
-              // Start slow when most of it is off, a bit slow otherwise; speed up each pass.
-              const slowest = rates[rates.length - 1]!;
-              const start = okShare < 0.5 ? slowest : (rates.find((r) => r < 1) ?? 1);
-              updateSettings({ playbackRate: start, progressiveLoop: rates.length > 1 });
-              loopRange(a, b);
-            }}
-          />
-          {lastSent.current && <SendTake take={lastSent.current} />}
-          {seg.report.summary.calibrated ? null : (
-            <p className="muted small">
-              {t("practice.latencyUsed", { ms: approx(snap.latencyMs, 5) })}
-            </p>
-          )}
-        </>
-      )}
+              </div>
+              {sections.length > 0 && (
+                <div className="row wrap">
+                  {sections.map((s) => (
+                    <button
+                      key={s.i}
+                      className={`chip${fromOcc === s.i ? " selected" : ""}`}
+                      disabled={snap.playing}
+                      onClick={() => {
+                        const next = sections.find((x) => x.i > s.i);
+                        setRange(s.i, next ? next.i - 1 : measures.length - 1);
+                      }}
+                    >
+                      {s.mark}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="small muted">{t("practice.passageHelp")}</p>
+            </section>
+            {rates.length > 1 && (
+              <section className="panel-section">
+                <h3>{t("practice.speed")}</h3>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={settings.progressiveLoop}
+                    disabled={snap.playing}
+                    onChange={(e) => updateSettings({ progressiveLoop: e.target.checked })}
+                  />
+                  {t("practice.progressive")}
+                </label>
+                {settings.progressiveLoop && (
+                  <p className="small muted">
+                    {loop
+                      ? t("practice.progressiveHelp", {
+                          list: passRates(rates, settings.playbackRate, true).map(pct).join(" → "),
+                        })
+                      : t("practice.progressiveNeedsLoop")}
+                  </p>
+                )}
+              </section>
+            )}
+            <section className="panel-section">
+              <h3>{t("practice.mix")}</h3>
+              <MixPanel />
+            </section>
+            <section className="panel-section shortcuts">
+              <h3>{t("practice.shortcuts")}</h3>
+              <p className="small muted">{t("practice.shortcutsHelp")}</p>
+            </section>
+          </div>
+        )}
+      </aside>
     </div>
   );
 }
@@ -715,7 +927,7 @@ function MixPanel() {
     </label>
   );
   return (
-    <div className="mix card">
+    <div className="mix">
       {slider("partVolume", t("mix.myPart"))}
       {slider("othersVolume", t("mix.others"))}
       {slider("replayVoiceVolume", t("mix.replayVoice"))}

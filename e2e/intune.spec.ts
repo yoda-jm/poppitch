@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkTake, initSettings } from "./helpers";
+import { checkTake, initSettings, leavePractice } from "./helpers";
 
 test.beforeEach(async ({ page }) => initSettings(page));
 
@@ -20,6 +20,7 @@ test("check: an in-tune fake voice is reported in tune, with no network during t
   expect(suspicious).toEqual([]);
 
   // The take is saved locally (I08).
+  await leavePractice(page);
   await page.getByRole("navigation").getByRole("link", { name: "Mes prises" }).click();
   await expect(page.getByText("E2E Drone")).toBeVisible();
   await page.getByRole("link", { name: /E2E Drone/ }).click();

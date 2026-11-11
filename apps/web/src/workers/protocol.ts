@@ -35,6 +35,8 @@ export interface AnalyzeRequest {
   phrases: Phrase[];
   thresholds: Thresholds;
   tuningA4Hz: number;
+  /** Measured during calibration (input check), when available. */
+  noiseFloorDb: number | null;
   minHz: number;
   maxHz: number;
 }

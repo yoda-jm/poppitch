@@ -168,9 +168,7 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
   const diffs: number[] = [];
   for (let i = 1; i < Math.min(n, 200); i++) diffs.push(frames[i]!.t - frames[i - 1]!.t);
   const hop = diffs.length ? median(diffs) : 0.005;
-  const levels = frames.map((f) => f.rmsDb).filter((v) => Number.isFinite(v));
-  const noise =
-    input.noiseFloorDb ?? (levels.length ? Math.max(-90, percentile(levels, 0.1)) : -90);
+  const noise = input.noiseFloorDb ?? estimateNoiseFloor(frames);
   const voiced = new Uint8Array(n);
   const midi = new Float64Array(n);
   let voicedCount = 0;
@@ -613,6 +611,19 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     calibrated: input.calibrated,
   };
   return { notes: results, phrases, extras, summary, thresholds: th, hopSeconds: hop };
+}
+
+/**
+ * Noise floor from frames without a confident pitch (breaths, rests, room noise).
+ * A take sung without any pause has almost no such frames: fall back to a quiet default
+ * rather than mistaking the voice itself for noise.
+ */
+export function estimateNoiseFloor(frames: readonly ObsFrame[]): number {
+  const quiet = frames
+    .filter((f) => (f.f0Hz === null || f.confidence < 0.3) && Number.isFinite(f.rmsDb))
+    .map((f) => f.rmsDb);
+  if (quiet.length < Math.max(20, frames.length * 0.05)) return -70;
+  return Math.max(-90, Math.min(-30, percentile(quiet, 0.5)));
 }
 
 export function isEvaluable(r: NoteResult): boolean {

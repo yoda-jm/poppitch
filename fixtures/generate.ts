@@ -424,6 +424,17 @@ fixtures["gliss"] = score("Gliss", [
   },
 ]);
 
+// 11. e2e-drone: sustained A3 for the Alto (fake-mic E2E tests), with a second part as accompaniment.
+const drone = (pitch: string, lyric: string): M[] =>
+  Array.from({ length: 8 }, (_, i) => ({
+    ...(i === 0 ? { tempo: 120 } : {}),
+    notes: [w(pitch, `${lyric}${i + 1}`)],
+  }));
+fixtures["e2e-drone"] = score("E2E Drone", [
+  { ...voice("Alto", "alto"), measures: drone("A3", "a") },
+  { ...voice("Bass", "bass", "F"), measures: drone("A2", "o") },
+]);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = join(here, "scores");
 mkdirSync(outDir, { recursive: true });

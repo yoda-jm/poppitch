@@ -125,6 +125,7 @@ export class PracticeController {
     };
     this.player.onStop = (_p, reason) => {
       this.releaseWakeLock();
+      this.stopReplay();
       if (this.snap.mode === "check") this.finishRecording();
       this.set({ playing: false, mode: this.snap.mode === "check" ? "idle" : "idle" });
       void reason;
@@ -209,8 +210,11 @@ export class PracticeController {
     });
     this.pitchWorker.postMessage({ type: "config", sampleRate: this.ctx.sampleRate, ...range });
     this.pitchWorker.onmessage = (e: MessageEvent<PitchOut>) => this.onLiveFrames(e.data);
+    this.analysisWorker ??= this.createAnalysisWorker();
     this.unsubMic = this.mic.onChunk((firstFrame, samples) => {
-      this.pitchWorker?.postMessage({ type: "chunk", firstFrame, samples }, [samples.buffer]);
+      // Transfer a copy: other handlers (the recorder) still need the original chunk.
+      const copy = samples.slice();
+      this.pitchWorker?.postMessage({ type: "chunk", firstFrame, samples: copy }, [copy.buffer]);
     });
     this.levelTimer = window.setInterval(() => {
       const pk = this.mic?.takePeak() ?? 0;
@@ -435,26 +439,29 @@ export class PracticeController {
       phrases: this.song.timeline.phrases,
       thresholds: thresholdsFor(getSettings().strictness as Strictness),
       tuningA4Hz: this.song.manifest.tuningA4Hz,
+      noiseFloorDb: this.profile?.input?.noiseFloorDb ?? null,
       minHz: range.minHz,
       maxHz: range.maxHz,
     };
-    this.analysisWorker?.terminate();
-    this.analysisWorker = new Worker(new URL("../../workers/analysis.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    this.analysisWorker ??= this.createAnalysisWorker();
     this.set({ analyzing: 0 });
     this.analysisWorker.onmessage = (e: MessageEvent<AnalyzeOut>) => {
       const m = e.data;
       if (m.type === "progress") this.set({ analyzing: m.done });
       else if (m.type === "result") {
         this.set({ analyzing: null, results: m.segments });
-        this.analysisWorker?.terminate();
-        this.analysisWorker = null;
       } else {
         this.set({ analyzing: null, resultsError: m.message });
       }
     };
     this.analysisWorker.postMessage(req, [req.pcm.buffer]);
+  }
+
+  /** Workers are created before any take so nothing is fetched while recording (I06-R5). */
+  private createAnalysisWorker(): Worker {
+    return new Worker(new URL("../../workers/analysis.worker.ts", import.meta.url), {
+      type: "module",
+    });
   }
 
   /** Replays a region with the recorded voice and the other parts (I06). */

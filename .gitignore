@@ -65,3 +65,7 @@ test-results/
 .idea/
 .vscode/
 .claude/settings.local.json
+
+# E2E generated packages and fake-mic media
+/e2e/.packages/
+/e2e/.media/

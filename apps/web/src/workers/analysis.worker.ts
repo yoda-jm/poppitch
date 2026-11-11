@@ -79,6 +79,7 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
       thresholds: req.thresholds,
       calibrated: req.calibrated,
       tuningA4Hz: req.tuningA4Hz,
+      ...(req.noiseFloorDb !== null ? { noiseFloorDb: req.noiseFloorDb } : {}),
     });
     const trace: Trace = {
       t: new Float32Array(frames.length),

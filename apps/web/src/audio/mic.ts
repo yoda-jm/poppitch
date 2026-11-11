@@ -154,6 +154,7 @@ export class Recorder {
   length = 0;
 
   push(firstFrame: number, samples: Float32Array): void {
+    if (samples.length === 0) return; // detached buffer: never record it as a gap
     if (this.firstFrame < 0) {
       this.firstFrame = firstFrame;
       this.expected = firstFrame;

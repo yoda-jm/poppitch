@@ -157,7 +157,7 @@
   "practice.to": "à",
   "practice.transport": "Lecture",
   "practice.wholeSong": "Tout le morceau",
-  "report.counts": "✓ {ok} justes · · {note} à peaufiner · ! {toWork} à travailler · ? {uncertain} incertaines · ∅ {missed} non chantées",
+  "report.counts": "✓ {ok} justes · ◦ {note} à peaufiner · ! {toWork} à travailler · ? {uncertain} incertaines · ∅ {missed} non chantées",
   "report.coverage": "{n} notes analysables sur {total} ({pct} %)",
   "report.dragging": "tendance à traîner",
   "report.entriesEarly": "Tu as tendance à anticiper les entrées (~{ms} ms).",

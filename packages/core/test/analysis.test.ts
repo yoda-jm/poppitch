@@ -294,3 +294,12 @@ describe("legato phrase", () => {
     expect(r.phrases[0]!.okShare).toBe(1);
   });
 });
+
+describe("continuous singing without pauses", () => {
+  it("a take with no silence is still voiced (noise floor not taken from the voice)", () => {
+    const notes = [note("a", 0, 2, [57]), note("b", 2, 4, [57]), note("c", 4, 6, [57])];
+    const r = run(notes, [{ start: 0, end: 6.6, midi: steady(57) }], { duration: 6.6 });
+    expect(r.summary.uncertain).toBe(0);
+    expect(r.summary.ok).toBe(3);
+  });
+});

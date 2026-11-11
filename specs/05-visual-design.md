@@ -55,6 +55,18 @@ report comes second.
   when the note was in tune; nothing negative is animated for missed or
   off-pitch notes.
 
+## 2b. Piano roll
+
+- A piano keyboard on the left (46 px), aligned with the semitone rows as in
+  DAW piano rolls: white keys span their row plus half of each neighbouring
+  black row, black keys are shorter; C keys are labelled (C4…).
+- Background rows alternate like the keyboard: black-key rows darker,
+  white-key rows lighter, a thin separator where two white rows touch (E|F)
+  and a stronger one at each octave (B|C). The tonic row is lightly tinted.
+- Keys of the target notes sounding at the playhead light up in the target
+  colour; the key being sung (perceived pitch, rounded) is outlined in the
+  deviation colour (in tune / sharp / flat).
+
 ## 3. The voice trace ("wave")
 
 Two layers, as in DAW pitch editors (a note's perceived pitch plus the raw

@@ -12,6 +12,11 @@ import {
   midiName,
 } from "@poppitch/core";
 
+/** Width of the piano keyboard drawn on the left of the highway (CSS px). */
+export const KEYBOARD_WIDTH = 46;
+const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
+const isBlack = (m: number) => BLACK_KEYS.has(((m % 12) + 12) % 12);
+
 /** First index with t >= time (trace ascending in time). */
 function lowerBound(trace: readonly TracePoint[], time: number): number {
   let lo = 0;
@@ -78,6 +83,12 @@ interface Palette {
   ok: string;
   warn: string;
   loop: string;
+  laneWhite: string;
+  laneBlack: string;
+  keyWhite: string;
+  keyBlack: string;
+  keyEdge: string;
+  keyLabel: string;
 }
 
 function readPalette(el: HTMLElement): Palette {
@@ -98,6 +109,12 @@ function readPalette(el: HTMLElement): Palette {
     ok: v("--hw-ok", "#7cf0b4"),
     warn: v("--hw-warn", "#ffb35c"),
     loop: v("--hw-loop", "rgba(255,111,174,0.08)"),
+    laneWhite: v("--hw-lane-white", "rgba(255,255,255,0.055)"),
+    laneBlack: v("--hw-lane-black", "rgba(0,0,0,0.28)"),
+    keyWhite: v("--hw-key-white", "#ece8f6"),
+    keyBlack: v("--hw-key-black", "#1b1530"),
+    keyEdge: v("--hw-key-edge", "rgba(20,15,38,0.55)"),
+    keyLabel: v("--hw-key-label", "#4a3f6b"),
   };
 }
 
@@ -221,21 +238,29 @@ export class Highway {
       }
     }
 
-    // --- Semitone grid ---
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.textBaseline = "middle";
-    for (let m = Math.ceil(this.lo); m <= Math.floor(this.hi); m++) {
-      const y = yOf(m);
-      const strong = m % 12 === 0 || (s.tonic !== null && (m - s.tonic) % 12 === 0);
-      ctx.strokeStyle = strong ? p.lineStrong : p.line;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, Math.round(y) + 0.5);
-      ctx.lineTo(W, Math.round(y) + 0.5);
-      ctx.stroke();
-      if (strong && sh > 7) {
-        ctx.fillStyle = p.textDim;
-        ctx.fillText(midiName(m), 4, y - 6);
+    // --- Semitone lanes: one row per semitone, black-key rows darker (piano roll) ---
+    const plotTop = top - 6;
+    const plotBottom = H - bottom;
+    for (let m = Math.floor(this.lo) - 1; m <= Math.ceil(this.hi) + 1; m++) {
+      const y0 = Math.max(plotTop, yOf(m + 0.5));
+      const y1 = Math.min(plotBottom, yOf(m - 0.5));
+      if (y1 <= y0) continue;
+      ctx.fillStyle = isBlack(m) ? p.laneBlack : p.laneWhite;
+      ctx.fillRect(0, y0, W, y1 - y0);
+      if (s.tonic !== null && (((m - s.tonic) % 12) + 12) % 12 === 0) {
+        ctx.fillStyle = p.loop;
+        ctx.fillRect(0, y0, W, y1 - y0);
+      }
+      // Separators where two white rows touch (B|C, E|F); octave boundary (B|C) stronger.
+      const pc = ((m % 12) + 12) % 12;
+      if ((pc === 0 || pc === 5) && yOf(m - 0.5) <= plotBottom) {
+        const yb = Math.round(yOf(m - 0.5)) + 0.5;
+        ctx.strokeStyle = pc === 0 ? p.lineStrong : p.line;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, yb);
+        ctx.lineTo(W, yb);
+        ctx.stroke();
       }
     }
 
@@ -388,6 +413,91 @@ export class Highway {
         ctx.fillText(`${dev > 0 ? "+" : ""}${Math.round(dev / 5) * 5}`, x0 + 22, y);
       }
     }
+
+    // --- Piano keyboard (left), over the scrolling content ---
+    const sounding = new Set<number>();
+    for (const n of s.notes) {
+      if (n.startSeconds > s.now) break;
+      if (n.endSeconds > s.now) for (const m of n.pitches) sounding.add(m);
+    }
+    const sung =
+      last && !Number.isNaN(tipMidi) && s.now - last.t < 0.15 ? Math.round(tipMidi) : null;
+    const sungDev = sung !== null && last ? this.deviation(last.t, tipMidi, s.notes) : null;
+    this.drawKeyboard(yOf, plotTop, plotBottom, sh, sounding, sung, sungDev, s.toleranceCents);
+  }
+
+  private drawKeyboard(
+    yOf: (m: number) => number,
+    yTop: number,
+    yBottom: number,
+    sh: number,
+    sounding: ReadonlySet<number>,
+    sung: number | null,
+    sungDev: number | null,
+    toleranceCents: number,
+  ): void {
+    const ctx = this.ctx;
+    const p = this.palette;
+    const KW = KEYBOARD_WIDTH;
+    const BW = Math.round(KW * 0.6);
+    const lo = Math.floor(this.lo) - 1;
+    const hi = Math.ceil(this.hi) + 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, yTop, KW + 2, yBottom - yTop);
+    ctx.clip();
+    ctx.fillStyle = p.keyBlack;
+    ctx.fillRect(0, yTop, KW, yBottom - yTop);
+    const sungColour =
+      sungDev === null
+        ? p.text
+        : Math.abs(sungDev) <= toleranceCents
+          ? p.ok
+          : sungDev > 0
+            ? p.sharp
+            : p.flat;
+    // White keys span their row plus half of each neighbouring black row (as on a real keyboard).
+    for (let m = lo; m <= hi; m++) {
+      if (isBlack(m)) continue;
+      const up = isBlack(m + 1) ? 1 : 0.5;
+      const down = isBlack(m - 1) ? 1 : 0.5;
+      const y0 = yOf(m + up);
+      const y1 = yOf(m - down);
+      ctx.fillStyle = sounding.has(m) ? p.target : p.keyWhite;
+      ctx.fillRect(0, y0, KW, y1 - y0);
+      ctx.fillStyle = p.keyEdge;
+      ctx.fillRect(0, Math.round(y1) - 0.5, KW, 1);
+      if (m % 12 === 0 && sh > 6) {
+        ctx.fillStyle = p.keyLabel;
+        ctx.font = `${sh > 11 ? 10 : 8}px system-ui, sans-serif`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(midiName(m), KW - 3, (yOf(m) + y1) / 2 - 0.5);
+        ctx.textAlign = "left";
+      }
+    }
+    for (let m = lo; m <= hi; m++) {
+      if (!isBlack(m)) continue;
+      const y0 = yOf(m + 0.5);
+      const y1 = yOf(m - 0.5);
+      ctx.fillStyle = sounding.has(m) ? p.target : p.keyBlack;
+      ctx.beginPath();
+      ctx.roundRect(0, y0 + 0.5, BW, y1 - y0 - 1, [0, 2, 2, 0]);
+      ctx.fill();
+    }
+    // The key being sung: outlined in the deviation colour.
+    if (sung !== null) {
+      const y0 = yOf(sung + 0.5);
+      const y1 = yOf(sung - 0.5);
+      const w = isBlack(sung) ? BW : KW;
+      ctx.strokeStyle = sungColour;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, y0 + 1, w - 2, y1 - y0 - 2);
+    }
+    // Edge between the keyboard and the highway.
+    ctx.fillStyle = p.lineStrong;
+    ctx.fillRect(KW, yTop, 1, yBottom - yTop);
+    ctx.restore();
   }
 
   /** Deviation in cents from the nearest target pitch of the note sounding at t. */

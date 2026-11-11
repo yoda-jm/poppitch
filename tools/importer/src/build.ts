@@ -2,6 +2,7 @@
 import type {
   Beat,
   Lyric,
+  Mark,
   MeasureOccurrence,
   Note,
   NoteFlag,
@@ -46,7 +47,7 @@ export interface BuildResult {
   measures: MeasureOccurrence[];
   beats: Beat[];
   parts: Omit<Part, "audio">[];
-  timeline: Record<string, { notes: Note[]; phrases: Phrase[] }>;
+  timeline: Record<string, { notes: Note[]; phrases: Phrase[]; marks: Mark[] }>;
   lastNoteEndSeconds: number;
   partDecisions: PartDecision[];
   report: BuildReport;
@@ -271,6 +272,63 @@ export function build(
   let lastNoteEnd = 0;
   const verseWarnings = new Set<string>();
 
+  /** Directions of a part on the unrolled timeline; hairpins paired with their stop. */
+  const marksCache = new Map<XmlPart, Mark[]>();
+  const marksOf = (xp: XmlPart): Mark[] => {
+    const hit = marksCache.get(xp);
+    if (hit) return hit;
+    const out: Mark[] = [];
+    const open = new Map<string, Mark>();
+    let lastTempo = "";
+    order.forEach((mi, k) => {
+      const mm = xp.measures[mi];
+      if (!mm) return;
+      for (const dir of mm.directions) {
+        const at = tempo.seconds(occStartTick[k]! + Math.max(0, dir.onsetQ) * div);
+        if (dir.kind === "wedgeStop") {
+          const m = open.get(dir.number);
+          if (m) m.endSeconds = Math.max(m.startSeconds, at);
+          open.delete(dir.number);
+          continue;
+        }
+        if (dir.kind === "crescendo" || dir.kind === "diminuendo") {
+          const m: Mark = { kind: dir.kind, startSeconds: at, endSeconds: null, text: "" };
+          open.set(dir.number, m);
+          out.push(m);
+          continue;
+        }
+        // A repeated pass shows the same tempo text again only if it differs.
+        if (dir.kind === "tempo") {
+          if (dir.text === lastTempo && passOf[k]! > 1) continue;
+          lastTempo = dir.text;
+        }
+        out.push({ kind: dir.kind, startSeconds: at, endSeconds: null, text: dir.text });
+      }
+    });
+    // Unterminated hairpins end at the next mark of the part or after one measure.
+    for (const m of out) {
+      if ((m.kind === "crescendo" || m.kind === "diminuendo") && m.endSeconds === null) {
+        const next = out.find((x) => x.startSeconds > m.startSeconds && x.kind === "dynamic");
+        m.endSeconds = next?.startSeconds ?? m.startSeconds + 2;
+      }
+    }
+    // Same dynamic stated twice in a row (one per staff/voice) shows once.
+    const dedup = out.filter(
+      (m, i) =>
+        !out
+          .slice(0, i)
+          .some(
+            (x) =>
+              x.kind === m.kind &&
+              x.text === m.text &&
+              Math.abs(x.startSeconds - m.startSeconds) < 0.05,
+          ),
+    );
+    dedup.sort((a, b) => a.startSeconds - b.startSeconds);
+    marksCache.set(xp, dedup);
+    return dedup;
+  };
+
   for (const d of decisions) {
     const xp = xml.parts[d.order]!;
     if (!d.singable) {
@@ -464,7 +522,30 @@ export function build(
       ...new Set(notes.filter((n) => n.pitches.length > 1).map((n) => n.measureNumber)),
     ];
     if (divisiMeasures.length) divisi[d.id] = compressRanges(divisiMeasures);
-    timeline[d.id] = { notes, phrases };
+    // Dynamics are often written on one staff only: fall back to the first part that has
+    // some. Tempo markings usually sit on the top staff only: every part gets all of them.
+    const isDyn = (x: Mark) => x.kind !== "tempo";
+    const own = marksOf(xp).filter(isDyn);
+    const dyn = own.some((x) => x.kind !== "text")
+      ? own
+      : [
+          ...own,
+          ...(xml.parts
+            .map((p) => marksOf(p).filter((x) => x.kind !== "tempo" && x.kind !== "text"))
+            .find((ms) => ms.length) ?? []),
+        ];
+    const tempoMarks: Mark[] = [];
+    for (const p of xml.parts)
+      for (const x of marksOf(p))
+        if (
+          x.kind === "tempo" &&
+          !tempoMarks.some(
+            (y) => y.text === x.text && Math.abs(y.startSeconds - x.startSeconds) < 0.05,
+          )
+        )
+          tempoMarks.push(x);
+    const marks = [...dyn, ...tempoMarks].sort((a, b) => a.startSeconds - b.startSeconds);
+    timeline[d.id] = { notes, phrases, marks };
     parts.push({
       id: d.id,
       label: d.label,

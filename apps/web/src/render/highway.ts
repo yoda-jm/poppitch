@@ -3,7 +3,7 @@
  * playhead, eased automatic vertical zoom, glowing note bars and the live voice wave.
  * Plain Canvas 2D, allocation-light, DPR aware.
  */
-import type { MeasureOccurrence, Note } from "@poppitch/schema";
+import type { Mark, MeasureOccurrence, Note } from "@poppitch/schema";
 import {
   CENTRE_WINDOW_S,
   centreAtEnd,
@@ -47,6 +47,10 @@ export interface HighwayState {
   now: number;
   notes: readonly Note[];
   measures: readonly MeasureOccurrence[];
+  /** Dynamics, hairpins, tempo and text markings of the part (scroll with the notes). */
+  marks?: readonly Mark[];
+  /** Tempo map, to label tempo changes that have no written marking. */
+  tempoMap?: readonly { seconds: number; bpm: number }[];
   /** Live or recorded voice trace, in performance time, ascending. */
   trace: readonly TracePoint[];
   /** Second trace for comparisons (drawn dashed). */
@@ -123,6 +127,31 @@ function readPalette(el: HTMLElement): Palette {
   };
 }
 
+/**
+ * Tempo labels: written tempo marks, plus "♩=N" where the played tempo settles on a new value
+ * (a ritardando made of many small steps is labelled once it lands).
+ */
+function tempoLabels(
+  marks: readonly Mark[],
+  tempoMap: readonly { seconds: number; bpm: number }[],
+): Mark[] {
+  const out: Mark[] = marks.filter((m) => m.kind === "tempo");
+  let last = NaN;
+  tempoMap.forEach((t, i) => {
+    const next = tempoMap[i + 1]?.seconds ?? Infinity;
+    if (next - t.seconds < 1.5) return;
+    const bpm = Math.round(t.bpm);
+    if (bpm === last) return;
+    last = bpm;
+    const written = out.some(
+      (m) => /=\s*\d/.test(m.text) && Math.abs(m.startSeconds - t.seconds) < 0.25,
+    );
+    if (!written)
+      out.push({ kind: "tempo", startSeconds: t.seconds, endSeconds: null, text: `♩=${bpm}` });
+  });
+  return out.sort((a, b) => a.startSeconds - b.startSeconds);
+}
+
 export class Highway {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -133,6 +162,7 @@ export class Highway {
   private lo = 48;
   private hi = 72;
   private lastDraw = 0;
+  private tempoCache: { key: unknown; key2: unknown; marks: Mark[] } | null = null;
   /** Note ids under pointer positions for hit testing (review mode). */
   private hits: { id: string; x0: number; x1: number; y0: number; y1: number }[] = [];
 
@@ -219,7 +249,12 @@ export class Highway {
       this.lo += (tlo - this.lo) * k;
       this.hi += (thi - this.hi) * k;
     }
-    const top = 26;
+    const marks = s.marks ?? [];
+    if (s.tempoMap && (this.tempoCache?.key !== s.tempoMap || this.tempoCache.key2 !== s.marks))
+      this.tempoCache = { key: s.tempoMap, key2: s.marks, marks: tempoLabels(marks, s.tempoMap) };
+    const tempos = this.tempoCache?.marks ?? marks.filter((m) => m.kind === "tempo");
+    const hasMarks = marks.length > 0 || tempos.length > 1;
+    const top = hasMarks ? 56 : 26;
     const bottom = s.showLyrics ? 30 : 10;
     const semis = this.hi - this.lo;
     const sh = (H - top - bottom) / semis;
@@ -288,6 +323,78 @@ export class Highway {
         ctx.fillText(m.rehearsalMark, x + 3, 13);
         ctx.font = "10px system-ui, sans-serif";
       }
+    }
+
+    // --- Markings row: dynamics, hairpins, tempo and text (05 §1) ---
+    if (hasMarks) {
+      const ym = 42;
+      const edge = KEYBOARD_WIDTH + 6;
+      const dynFont = "italic bold 15px Georgia, 'Times New Roman', serif";
+      const tempoFont = "bold 11px system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.font = dynFont;
+      const dyns = marks.filter((m) => m.kind === "dynamic");
+      const dynAt = (t: number) => dyns.find((d) => Math.abs(d.startSeconds - t) < 0.05);
+      for (const m of marks) {
+        if (m.kind === "tempo" || m.kind === "dynamic") continue;
+        let xa = xOf(m.startSeconds);
+        let xb = m.endSeconds !== null ? xOf(m.endSeconds) : xa;
+        if (xb < -40 || xa > W) continue;
+        if (m.kind === "crescendo" || m.kind === "diminuendo") {
+          // Leave room for a dynamic written where the hairpin starts or ends.
+          const d0 = dynAt(m.startSeconds);
+          if (d0) xa += ctx.measureText(d0.text).width + 5;
+          if (m.endSeconds !== null && dynAt(m.endSeconds)) xb -= 5;
+          if (xb - xa < 8) continue;
+          // Hairpin: closed at the soft side, 12 px open at the loud side.
+          const [l, r] = m.kind === "crescendo" ? [0, 6] : [6, 0];
+          ctx.strokeStyle = p.text;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(xa, ym - l);
+          ctx.lineTo(xb, ym - r);
+          ctx.moveTo(xa, ym + l);
+          ctx.lineTo(xb, ym + r);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = p.textDim;
+          ctx.font = "italic 11px system-ui, sans-serif";
+          ctx.fillText(m.text, xa, ym);
+          ctx.font = dynFont;
+        }
+      }
+      // Dynamics and tempo: the one in force stays pinned at the left edge (dimmed) until the
+      // next one pushes it out, so the current marking is always readable.
+      const pinned = (
+        list: readonly Mark[],
+        font: string,
+        y: number,
+        color: string,
+        dx: number,
+      ) => {
+        ctx.font = font;
+        ctx.fillStyle = color;
+        let cur = -1;
+        for (let k = 0; k < list.length; k++) if (xOf(list[k]!.startSeconds) + dx < edge) cur = k;
+        for (let k = Math.max(0, cur); k < list.length; k++) {
+          const m = list[k]!;
+          let x = xOf(m.startSeconds) + dx;
+          if (x > W) break;
+          if (k === cur) {
+            const next = list[k + 1];
+            const wText = ctx.measureText(m.text).width;
+            x = edge;
+            if (next) x = Math.min(x, xOf(next.startSeconds) + dx - wText - 8);
+            ctx.globalAlpha = 0.6;
+          }
+          ctx.fillText(m.text, x, y);
+          ctx.globalAlpha = 1;
+        }
+      };
+      pinned(dyns, dynFont, ym, p.text, 0);
+      pinned(tempos, tempoFont, 30, p.accent, 3);
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.textBaseline = "top";
     }
 
     // --- Target notes ---

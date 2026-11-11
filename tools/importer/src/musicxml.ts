@@ -23,6 +23,15 @@ export interface XmlEvent {
   flags: Set<string>;
 }
 
+/** A performance direction: dynamic (mf), hairpin start/stop, tempo or other text. */
+export interface XmlDirection {
+  onsetQ: number;
+  kind: "dynamic" | "crescendo" | "diminuendo" | "wedgeStop" | "tempo" | "text";
+  text: string;
+  /** Hairpin number, to pair start and stop when several overlap. */
+  number: string;
+}
+
 export interface XmlMeasure {
   index: number;
   number: string;
@@ -32,6 +41,7 @@ export interface XmlMeasure {
   timeSig: [number, number];
   rehearsal: string | null;
   events: XmlEvent[];
+  directions: XmlDirection[];
 }
 
 export interface XmlPart {
@@ -89,6 +99,60 @@ function find(n: Node, path: string[]): Node[] {
   let cur = [n];
   for (const p of path) cur = cur.flatMap((c) => childrenNamed(c, p));
   return cur;
+}
+
+function parseDirection(el: Node, onsetQ: number): XmlDirection[] {
+  const out: XmlDirection[] = [];
+  const sound = child(el, "sound");
+  const soundTempo = sound ? attrs(sound).tempo : undefined;
+  let tempoText = "";
+  for (const dt of childrenNamed(el, "direction-type")) {
+    for (const c of kids(dt)) {
+      const tag = tagOf(c);
+      if (tag === "dynamics") {
+        for (const d of kids(c)) {
+          const name = tagOf(d);
+          const text = name === "other-dynamics" ? textOf(d).trim() : name;
+          if (text) out.push({ onsetQ, kind: "dynamic", text, number: "1" });
+        }
+      } else if (tag === "wedge") {
+        const a = attrs(c);
+        const kind =
+          a.type === "crescendo"
+            ? "crescendo"
+            : a.type === "diminuendo"
+              ? "diminuendo"
+              : "wedgeStop";
+        if (a.type === "continue") continue;
+        out.push({ onsetQ, kind, text: "", number: a.number ?? "1" });
+      } else if (tag === "metronome") {
+        const unit = childText(c, "beat-unit");
+        const pm = childText(c, "per-minute");
+        const sym = unit === "half" ? "𝅗𝅥" : unit === "eighth" ? "♪" : "♩";
+        if (pm)
+          tempoText += `${tempoText ? " " : ""}${sym}${hasChild(c, "beat-unit-dot") ? "." : ""}=${pm}`;
+      } else if (tag === "words") {
+        const w = textOf(c).replace(/\s+/g, " ").trim();
+        // Jump instructions are meaningless once the score is unrolled.
+        if (w && !/coda|segno|d\.\s*[sc]\.|da capo|dal segno|^fine$/i.test(w))
+          tempoText += `${tempoText ? " " : ""}${w}`;
+      }
+    }
+  }
+  if (tempoText) {
+    const isTempo =
+      soundTempo !== undefined ||
+      /^(rit|rall|accel|a tempo|tempo|allegr|andant|adagio|moderato|lento|largo|presto|vivace|rubato|stringendo|allarg|meno|più|piu|poco|molto|ad lib|swing|♩|♪|𝅗𝅥)/i.test(
+        tempoText,
+      );
+    out.push({
+      onsetQ,
+      kind: isTempo ? "tempo" : "text",
+      text: tempoText.slice(0, 40),
+      number: "1",
+    });
+  }
+  return out;
 }
 
 export function parseMusicXml(xml: string): XmlScore {
@@ -151,6 +215,7 @@ export function parseMusicXml(xml: string): XmlScore {
       let lastOnset = 0;
       let rehearsal: string | null = null;
       const events: XmlEvent[] = [];
+      const directions: XmlDirection[] = [];
       let lastEvent: XmlEvent | null = null;
       for (const el of kids(m)) {
         const tag = tagOf(el);
@@ -176,6 +241,9 @@ export function parseMusicXml(xml: string): XmlScore {
         } else if (tag === "direction") {
           const r = find(el, ["direction-type", "rehearsal"]);
           if (r.length && !rehearsal) rehearsal = textOf(r[0]).trim() || null;
+          directions.push(
+            ...parseDirection(el, (pos + (Number(childText(el, "offset")) || 0)) / divisions),
+          );
         } else if (tag === "note") {
           const isChord = hasChild(el, "chord");
           const grace = hasChild(el, "grace");
@@ -263,6 +331,7 @@ export function parseMusicXml(xml: string): XmlScore {
         timeSig,
         rehearsal,
         events,
+        directions,
       });
     });
     parts.push({ ...info, staves, measures, hasUnpitched });

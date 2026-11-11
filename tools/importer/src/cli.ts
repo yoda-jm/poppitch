@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** npm run import -- <file...> | --all | --ref A [--no-audio] [--allow-offset] */
+/** npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset] */
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -35,11 +35,15 @@ async function main(): Promise<number> {
   }
   if (!files.length) {
     console.error(
-      "Usage: npm run import -- <file...> | --all | --ref A [--no-audio] [--allow-offset]",
+      "Usage: npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset]",
     );
     return 2;
   }
-  const opts = { audio: !flags.has("--no-audio"), allowOffset: flags.has("--allow-offset") };
+  const opts = {
+    audio: !flags.has("--no-audio"),
+    allowOffset: flags.has("--allow-offset"),
+    keepAudio: flags.has("--keep-audio"),
+  };
   const results: (ImportResult | { file: string; error: string })[] = [];
   for (const f of files) {
     const t0 = Date.now();

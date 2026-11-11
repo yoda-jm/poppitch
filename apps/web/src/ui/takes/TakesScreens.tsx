@@ -148,6 +148,7 @@ function useTakeContext(take: TakeRecord | null) {
   const [measures, setMeasures] = useState<Awaited<ReturnType<typeof fetchManifest>>["measures"]>(
     [],
   );
+  const [tempoMap, setTempoMap] = useState<{ seconds: number; bpm: number }[]>([]);
   const [changed, setChanged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -156,11 +157,12 @@ function useTakeContext(take: TakeRecord | null) {
       .then(async (m) => {
         setChanged(m.contentHash !== take.contentHash);
         setMeasures(m.measures);
+        setTempoMap(m.tempoMap);
         setTimeline(await fetchPartTimeline(m, take.partId));
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [take]);
-  return { timeline, measures, changed, error };
+  return { timeline, measures, tempoMap, changed, error };
 }
 
 export function TakeScreen({ takeId }: { takeId: string }) {
@@ -177,7 +179,7 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       }
     });
   }, [takeId]);
-  const { timeline, measures, changed, error } = useTakeContext(take);
+  const { timeline, measures, tempoMap, changed, error } = useTakeContext(take);
   const trace = useMemo(() => (take ? traceOf(take, segIdx) : []), [take, segIdx]);
   const seg = take?.segments[segIdx];
   const getState = useCallback((): HighwayState | null => {
@@ -186,6 +188,8 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       now,
       notes: timeline.notes,
       measures,
+      marks: timeline.marks,
+      tempoMap,
       trace,
       toleranceCents: thresholdsFor(take.strictness as Strictness, take.pitchToleranceCommas)
         .sustainInTuneCents,
@@ -215,7 +219,7 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       tonic: null,
       countIn: null,
     };
-  }, [take, timeline, seg, now, measures, trace, selected]);
+  }, [take, timeline, seg, now, measures, trace, selected, tempoMap]);
 
   if (!take) return <div className="screen center">{t("common.loading")}</div>;
   if (error)
@@ -325,7 +329,7 @@ export function CompareScreen({ a, b }: { a: string; b: string }) {
       if (x) setNow(x.range.from);
     });
   }, [a, b]);
-  const { timeline, measures } = useTakeContext(ta);
+  const { timeline, measures, tempoMap } = useTakeContext(ta);
   const traceA = useMemo(() => (ta ? traceOf(ta) : []), [ta]);
   const traceB = useMemo(() => (tb ? traceOf(tb) : []), [tb]);
   const getState = useCallback((): HighwayState | null => {
@@ -334,6 +338,8 @@ export function CompareScreen({ a, b }: { a: string; b: string }) {
       now,
       notes: timeline.notes,
       measures,
+      marks: timeline.marks,
+      tempoMap,
       trace: traceB,
       traceB: traceA,
       toleranceCents: thresholdsFor(ta.strictness as Strictness, ta.pitchToleranceCommas)
@@ -349,7 +355,7 @@ export function CompareScreen({ a, b }: { a: string; b: string }) {
       tonic: null,
       countIn: null,
     };
-  }, [timeline, ta, now, measures, traceA, traceB]);
+  }, [timeline, ta, now, measures, traceA, traceB, tempoMap]);
   if (!ta || !tb || !timeline) return <div className="screen center">{t("common.loading")}</div>;
   const ra = ta.segments[ta.segments.length - 1]!.report;
   const rb = tb.segments[tb.segments.length - 1]!.report;

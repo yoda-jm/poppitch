@@ -35,6 +35,11 @@ interface M {
   tocoda?: boolean;
   coda?: boolean;
   rehearsal?: string;
+  /** Dynamic, hairpin start and text at the start of the measure; hairpin stop at its end. */
+  dynamic?: string;
+  wedge?: "crescendo" | "diminuendo";
+  wedgeStop?: boolean;
+  words?: string;
   implicit?: boolean;
   /** Extra voice-2 notes, emitted after a <backup>. */
   voice2?: N[];
@@ -151,6 +156,9 @@ function measureXml(m: M, idx: number, part: P, first: boolean): string {
       `<metronome><beat-unit>quarter</beat-unit><per-minute>${m.tempo}</per-minute></metronome>`,
       `<sound tempo="${m.tempo}"/>`,
     );
+  if (m.dynamic) dir(`<dynamics><${m.dynamic}/></dynamics>`, "");
+  if (m.wedge) dir(`<wedge type="${m.wedge}" number="1"/>`, "");
+  if (m.words) dir(`<words>${m.words}</words>`, "");
   if (m.segno) dir("<segno/>", '<sound segno="segno"/>');
   if (m.coda) dir("<coda/>", '<sound coda="codab"/>');
   for (const n of m.notes) {
@@ -162,6 +170,7 @@ function measureXml(m: M, idx: number, part: P, first: boolean): string {
     out.push(`<backup><duration>${total}</duration></backup>`);
     for (const n of m.voice2) out.push(noteXml({ ...n, voice: 2 }));
   }
+  if (m.wedgeStop) dir('<wedge type="stop" number="1"/>', "");
   if (m.tocoda) dir("<words>To Coda</words>", '<sound tocoda="codab"/>');
   if (m.dalsegno) dir("<words>D.S. al Coda</words>", '<sound dalsegno="segno"/>');
   if (m.repeatEnd || (m.ending && m.ending.type !== "start")) {
@@ -297,16 +306,22 @@ fixtures["tempo-meter"] = score("Tempo Meter", [
       {
         tempo: 90,
         rehearsal: "A",
+        dynamic: "p",
+        wedge: "crescendo",
+        wedgeStop: true,
         notes: [q("C4", "a"), q("D4", "b"), q("E4", "c"), q("F4", "d")],
       },
       {
         time: [3, 4],
         tempo: 120,
         rehearsal: "B",
+        dynamic: "f",
+        words: "Solo",
         notes: [q("G4", "e"), q("F4", "f"), q("E4", "g")],
       },
       {
         time: [6, 8],
+        words: "rit.",
         notes: [
           { p: "D4", d: 1.5 * DIV, lyric: "h" },
           { p: "C4", d: 1.5 * DIV, lyric: "i" },

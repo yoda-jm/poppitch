@@ -37,6 +37,11 @@ report comes second.
   notes (a few seconds ahead) plus a margin, and is animated smoothly (eased,
   never jumping). Manual zoom (pinch / buttons) overrides it until reset.
 - **Measure bars and rehearsal marks** as faint vertical lines with labels.
+- **Markings row** above the notes, scrolling with them: dynamics in bold
+  italic serif (as on the score), hairpins drawn as wedges, tempo changes in
+  the accent colour (written marks, plus "♩=N" where the played tempo settles
+  on a new value), other text dimmed. The dynamic and tempo in force stay
+  pinned at the left edge until the next one pushes them out.
 - Lyrics sit below the highway, karaoke style. The current syllable fills
   progressively with the note's duration; melismas show an extension line.
 

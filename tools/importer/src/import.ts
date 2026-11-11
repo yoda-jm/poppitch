@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   IndexSchema,
@@ -27,6 +27,43 @@ export const IMPORTER_VERSION = "0.1.0";
 export interface ImportOptions {
   audio: boolean;
   allowOffset: boolean;
+  /**
+   * Reuse the audio of the package already published under the same id when it was rendered
+   * from the same source file with the same parts (re-import after timeline-only changes).
+   */
+  keepAudio?: boolean;
+}
+
+/** Audio of the existing package, if it can be reused for this import (see keepAudio). */
+async function reusableAudio(
+  dir: string,
+  sourceSha: string,
+  singable: string[],
+): Promise<Manifest | null> {
+  const p = join(dir, "manifest.json");
+  if (!existsSync(p)) return null;
+  try {
+    const m = parseOrThrow(ManifestSchema, JSON.parse(await readFile(p, "utf8")), p);
+    if (m.source.sha256 !== sourceSha || !m.audio) return null;
+    const have = m.parts.filter((x) => x.audio).map((x) => x.id);
+    if (have.join() !== singable.join()) return null;
+    if (m.parts.some((x) => x.audio && !x.audio.slow?.length)) return null;
+    const files = [
+      m.audio.full.path,
+      ...m.parts.flatMap((x) =>
+        x.audio
+          ? [
+              x.audio.part.path,
+              x.audio.minus.path,
+              ...(x.audio.slow ?? []).flatMap((s) => [s.part.path, s.minus.path]),
+            ]
+          : [],
+      ),
+    ];
+    return files.every((f) => existsSync(join(dir, f))) ? m : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface ImportResult {
@@ -91,7 +128,8 @@ export async function importScore(
         "The score has D.S./D.C. jumps that MuseScore does not restore from MusicXML; import the .mscz to unroll them",
       );
     }
-    const report: BuildReport & { render?: Omit<RenderOutput, "files"> } = b.report;
+    const report: BuildReport & { render?: Omit<RenderOutput, "files">; audioReused?: boolean } =
+      b.report;
     // Another score with the same title already owns this id: use the file name instead.
     const fileKey = slugify(cleanFileTitle(fileBase));
     if (
@@ -121,35 +159,53 @@ export async function importScore(
         b.partDecisions.filter((d) => d.singable).map((d) => [d.id, d.midiTracks]),
       );
       const singableTracks = new Set([...singable.values()].flat());
-      const r = await renderSong(cfg, ex.midi, ex.dir, tmpDir, allTracks, singable, singableTracks);
-      const { files, ...rest } = r;
-      report.render = rest;
-      for (const f of r.failures) {
-        if (f.includes("onset") && !opts.allowOffset) report.errors.push(f);
-        else report.warnings.push(f);
+      const prev = opts.keepAudio
+        ? await reusableAudio(join(cfg.arrangementsDir, b.id), sha256(sourceBytes), [
+            ...singable.keys(),
+          ])
+        : null;
+      if (prev) {
+        // Hard links: the old package keeps its files until the new one replaces it.
+        const from = join(cfg.arrangementsDir, b.id, "audio");
+        for (const f of await readdir(from)) await link(join(from, f), join(tmpDir, "audio", f));
+        audio = prev.audio;
+        for (const p of prev.parts) if (p.audio) partAudio.set(p.id, p.audio);
+        duration = prev.durationSeconds;
+        report.audioReused = true;
       }
-      duration = r.durationSeconds;
-      audio = {
-        full: files.get("full")!,
-        codec: "mp3",
-        sampleRate: SAMPLE_RATE,
-        channels: 1,
-        renderer: {
-          engine: `fluidsynth ${await fluidsynthVersion(cfg)}`,
-          soundfont: basename(cfg.soundfont).replace(/\.(sf2|sf3)$/i, ""),
-          voiceProgram: cfg.voiceProgram,
-        },
-      };
-      for (const id of singable.keys()) {
-        partAudio.set(id, {
-          part: files.get(`part-${id}`)!,
-          minus: files.get(`minus-${id}`)!,
-          slow: r.slowRates.map((rate) => ({
-            rate,
-            part: files.get(slowName(rate, `part-${id}`))!,
-            minus: files.get(slowName(rate, `minus-${id}`))!,
-          })),
-        });
+      const r = prev
+        ? null
+        : await renderSong(cfg, ex.midi, ex.dir, tmpDir, allTracks, singable, singableTracks);
+      if (r) {
+        const { files, ...rest } = r;
+        report.render = rest;
+        for (const f of r.failures) {
+          if (f.includes("onset") && !opts.allowOffset) report.errors.push(f);
+          else report.warnings.push(f);
+        }
+        duration = r.durationSeconds;
+        audio = {
+          full: files.get("full")!,
+          codec: "mp3",
+          sampleRate: SAMPLE_RATE,
+          channels: 1,
+          renderer: {
+            engine: `fluidsynth ${await fluidsynthVersion(cfg)}`,
+            soundfont: basename(cfg.soundfont).replace(/\.(sf2|sf3)$/i, ""),
+            voiceProgram: cfg.voiceProgram,
+          },
+        };
+        for (const id of singable.keys()) {
+          partAudio.set(id, {
+            part: files.get(`part-${id}`)!,
+            minus: files.get(`minus-${id}`)!,
+            slow: r.slowRates.map((rate) => ({
+              rate,
+              part: files.get(slowName(rate, `part-${id}`))!,
+              minus: files.get(slowName(rate, `minus-${id}`))!,
+            })),
+          });
+        }
       }
     }
     report.status = report.errors.length ? "error" : report.warnings.length ? "warning" : "ok";

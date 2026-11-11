@@ -233,6 +233,8 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       now,
       notes: song.timeline.notes,
       measures,
+      marks: song.timeline.marks,
+      tempoMap: song.manifest.tempoMap,
       trace: reviewing ? reviewTrace : ctrl.live,
       toleranceCents: thresholds.sustainInTuneCents,
       timeScale: reviewing ? (seg?.rate ?? 1) : ctrl.player.rate,

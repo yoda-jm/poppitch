@@ -107,6 +107,19 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
     expect(m.measures[1]!.timeSignature).toEqual([3, 4]);
     expect(m.measures.map((x) => x.rehearsalMark)).toEqual(["A", "B", null, null]);
     expect(m.beats.filter((b) => b.occ === 2)).toHaveLength(2); // 6/8 = 2 dotted-quarter beats
+    // Markings (dynamics, hairpin, tempo and text) on the timeline.
+    const { t: tl } = await load(r.id);
+    const marks = Object.values(tl.parts)[0]!.marks!;
+    const at = (kind: string, text = "") =>
+      marks.find((x) => x.kind === kind && (!text || x.text === text));
+    const m2 = (4 * 60) / 90;
+    expect(at("dynamic", "p")!.startSeconds).toBeCloseTo(0, 2);
+    expect(at("crescendo")!.startSeconds).toBeCloseTo(0, 2);
+    expect(at("crescendo")!.endSeconds).toBeCloseTo(m2, 1);
+    expect(at("dynamic", "f")!.startSeconds).toBeCloseTo(m2, 2);
+    expect(at("text", "Solo")!.startSeconds).toBeCloseTo(m2, 2);
+    expect(at("tempo", "rit.")!.startSeconds).toBeCloseTo(m2 + 1.5, 2);
+    expect(marks.filter((x) => x.kind === "tempo").map((x) => x.text)).toContain("♩=120");
   });
 
   it("fermata: MIDI timing reflects MuseScore's fermata stretch and agrees with MPOS", async (ctx) => {

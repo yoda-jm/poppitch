@@ -128,6 +128,11 @@ they are not rendered files.
       ],
       "phrases": [
         { "id": "bass-p3", "startSeconds": 30.1, "endSeconds": 41.2, "noteIds": ["bass-o10-0", "…"] }
+      ],
+      "marks": [                       // optional (absent in packages imported before 2026-11-11)
+        { "kind": "dynamic", "startSeconds": 0.0, "endSeconds": null, "text": "mp" },
+        { "kind": "crescendo", "startSeconds": 30.1, "endSeconds": 32.9, "text": "" },
+        { "kind": "tempo", "startSeconds": 0.0, "endSeconds": null, "text": "♩=83" }
       ]
     }
   }
@@ -146,6 +151,12 @@ they are not rendered files.
 - **Phrases** split a part at rests of at least one beat, at breath marks,
   and at the end of a rehearsal section.
 - **Non-singable parts** (`singable: false`) have no entry in `timeline.json`.
+- **Marks** are the part's performance directions on the unrolled timeline:
+  `dynamic` (p, mf…), `crescendo` / `diminuendo` hairpins (with
+  `endSeconds`), `tempo` (metronome marks and tempo words such as "rit.") and
+  other `text`. A part with no dynamics of its own takes those of the first
+  part that has some; tempo marks of every part are shared. Jump texts
+  (D.S., To Coda…) are dropped since the score is unrolled.
 
 ## 6. Audio files
 

@@ -142,9 +142,21 @@ export const PhraseSchema = z.object({
 });
 export type Phrase = z.infer<typeof PhraseSchema>;
 
+/** Performance marking shown on the highway: dynamic, hairpin, tempo or other text. */
+export const MarkSchema = z.object({
+  kind: z.enum(["dynamic", "crescendo", "diminuendo", "tempo", "text"]),
+  startSeconds: seconds,
+  /** Hairpins only: where the hairpin ends. */
+  endSeconds: seconds.nullable(),
+  text: z.string(),
+});
+export type Mark = z.infer<typeof MarkSchema>;
+
 export const PartTimelineSchema = z.object({
   notes: z.array(NoteSchema),
   phrases: z.array(PhraseSchema),
+  /** Optional: packages imported before marks were added have none. */
+  marks: z.array(MarkSchema).optional(),
 });
 export type PartTimeline = z.infer<typeof PartTimelineSchema>;
 

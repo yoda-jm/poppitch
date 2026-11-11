@@ -10,6 +10,7 @@ import {
   deleteTake,
   download,
   exportTakes,
+  sendTakes,
   expandAudio,
   getTake,
   importTakes,
@@ -38,6 +39,8 @@ export function TakesScreen() {
   const [takes, setTakes] = useState<TakeRecord[] | null>(null);
   const [sel, setSel] = useState<string[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [sending, setSending] = useState<"form" | "busy" | null>(null);
+  const [comment, setComment] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const reload = () => void listTakes().then(setTakes);
   useEffect(reload, []);
@@ -78,6 +81,11 @@ export function TakesScreen() {
             {sel.length ? t("takes.exportSelected") : t("takes.exportAll")}
           </button>
         )}
+        {takes.length > 0 && (
+          <button className="btn ghost" onClick={() => setSending("form")}>
+            {sel.length ? t("takes.sendSelected") : t("takes.sendAll")}
+          </button>
+        )}
         <button className="btn ghost" onClick={() => file.current?.click()}>
           {t("takes.import")}
         </button>
@@ -95,6 +103,58 @@ export function TakesScreen() {
           }}
         />
       </div>
+      {sending && (
+        <div className="card send-card">
+          <p>
+            {t("takes.sendExplain", {
+              n: sel.length || takes.length,
+            })}
+          </p>
+          {!(sel.length ? takes.filter((x) => sel.includes(x.id)) : takes).some((x) => x.audio) && (
+            <p className="small muted">{t("takes.sendNoAudio")}</p>
+          )}
+          <label className="stack">
+            {t("takes.sendComment")}
+            <textarea
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder={t("takes.sendCommentPlaceholder")}
+            />
+          </label>
+          <div className="row wrap">
+            <button
+              className="btn accent"
+              disabled={sending === "busy"}
+              onClick={() => {
+                setSending("busy");
+                const list = sel.length ? takes.filter((x) => sel.includes(x.id)) : takes;
+                sendTakes(list, comment.trim())
+                  .then(() => {
+                    setMsg(t("takes.sent", { n: list.length }));
+                    setComment("");
+                    setSending(null);
+                  })
+                  .catch((e: unknown) => {
+                    setMsg(
+                      t("takes.sendFailed", { error: e instanceof Error ? e.message : String(e) }),
+                    );
+                    setSending("form");
+                  });
+              }}
+            >
+              {sending === "busy" ? t("takes.sending") : t("takes.send")}
+            </button>
+            <button
+              className="btn ghost"
+              disabled={sending === "busy"}
+              onClick={() => setSending(null)}
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
       {msg && <p role="status">{msg}</p>}
       <ul className="take-list">
         {takes.map((x) => {

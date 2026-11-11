@@ -26,7 +26,8 @@
     "deploy:vibe": "tsx tools/importer/src/deploy-vibe.ts",
     "dev:cert": "sh scripts/dev-cert.sh",
     "serve": "npm run build && npm run preview -w @poppitch/web",
-    "fixtures": "tsx fixtures/generate.ts"
+    "fixtures": "tsx fixtures/generate.ts",
+    "uploads:fetch": "tsx tools/importer/src/fetch-uploads.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

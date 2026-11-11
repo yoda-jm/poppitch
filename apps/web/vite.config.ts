@@ -1,4 +1,11 @@
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -63,6 +70,52 @@ function arrangements(dir: string): Plugin {
   };
 }
 
+/** Upload name accepted by the server (same rule as deploy/nginx.conf). */
+const UPLOAD_NAME = /^\/uploads\/([A-Za-z0-9_-]{8,100}\.zip)$/;
+const UPLOAD_MAX = 100 * 1024 * 1024;
+
+/** Dev/preview twin of the server's write-only /uploads/ (takes sent by singers). */
+function uploads(dir: string): Plugin {
+  const handler = (
+    req: import("node:http").IncomingMessage,
+    res: import("node:http").ServerResponse,
+    next: () => void,
+  ) => {
+    const url = (req.url ?? "").split("?")[0]!;
+    if (!url.startsWith("/uploads/")) return next();
+    const m = UPLOAD_NAME.exec(url);
+    if (req.method !== "PUT" || !m) {
+      res.statusCode = req.method === "PUT" ? 400 : 405;
+      return res.end();
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size <= UPLOAD_MAX) chunks.push(c);
+    });
+    req.on("end", () => {
+      if (size > UPLOAD_MAX) {
+        res.statusCode = 413;
+        return res.end();
+      }
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, m[1]!), Buffer.concat(chunks));
+      res.statusCode = 201;
+      res.end();
+    });
+  };
+  return {
+    name: "poppitch-uploads",
+    configureServer(server) {
+      server.middlewares.use(handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handler);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ROOT, "");
   const cert = env.POPPITCH_DEV_HTTPS_CERT ? resolve(ROOT, env.POPPITCH_DEV_HTTPS_CERT) : "";
@@ -86,6 +139,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       arrangements(resolve(ROOT, env.POPPITCH_ARRANGEMENTS_DIR || "out/arrangements")),
+      uploads(resolve(ROOT, env.POPPITCH_UPLOADS_DIR || "out/uploads")),
     ],
     server,
     preview: server,

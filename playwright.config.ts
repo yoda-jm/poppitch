@@ -25,7 +25,7 @@ export default defineConfig({
   projects: [
     {
       name: "in-tune",
-      testMatch: /app\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts/,
+      testMatch: /app\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts|send\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         channel: "chrome",
@@ -58,6 +58,7 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       POPPITCH_ARRANGEMENTS_DIR: "e2e/.packages",
+      POPPITCH_UPLOADS_DIR: "e2e/.uploads",
       POPPITCH_DEV_HTTPS_CERT: "",
       POPPITCH_DEV_HTTPS_KEY: "",
       POPPITCH_DEV_HOST: "localhost",

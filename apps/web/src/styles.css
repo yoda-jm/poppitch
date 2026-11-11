@@ -642,3 +642,23 @@ table.diag td {
     animation: none !important;
   }
 }
+
+/* "Envoyer à l'organisateur" form (Mes prises). */
+.send-card {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.send-card .stack {
+  display: grid;
+  gap: 6px;
+}
+.send-card textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.45rem 0.6rem;
+  resize: vertical;
+}

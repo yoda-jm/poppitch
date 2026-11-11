@@ -9,6 +9,7 @@ by the app; voices never leave the singers' devices.
 releases/<timestamp>/   app builds, last 5 kept
 current -> releases/…   active release (atomic symlink)
 arrangements/           packages (index.json + one folder per song)
+uploads/                takes sent by singers (write-only over HTTP, created by the container)
 image/                  nginx image build context
 docker-compose.yml
 .env                    POPPITCH_BASIC_AUTH_USER, POPPITCH_BASIC_AUTH_PASSWORD_HASH, POPPITCH_PORT
@@ -51,6 +52,9 @@ symlink change; nginx serves it immediately).
 - Long cache for hashed assets and versioned packages, `no-cache` for `index.json` and the app
   shell.
 - `import-report.json` and failed imports are never served.
+- `/uploads/` accepts only `PUT` of `<name>.zip` (≤ 100 MB) from logged-in users; nothing there
+  can be read, listed or deleted over HTTP. Fetch the files with `npm run uploads:fetch`
+  (rsync over SSH into `out/uploads/`, ignored by git) and delete them on the server when done.
 
 ## Manifest app platform (`npm run deploy:vibe`)
 

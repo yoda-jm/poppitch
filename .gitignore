@@ -69,3 +69,4 @@ test-results/
 # E2E generated packages and fake-mic media
 /e2e/.packages/
 /e2e/.media/
+/e2e/.uploads/

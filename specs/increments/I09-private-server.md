@@ -30,6 +30,12 @@ organizer's machine.
 - `docs/deployment.md`: generic procedure with placeholders, no real host,
   domain or IP (D8).
 
+- **Drop box for takes sent by singers** (added 2026-11-11): `PUT /uploads/<name>.zip`
+  (name `[A-Za-z0-9_-]{8,100}.zip`, ≤ 100 MB), behind the same basic auth;
+  nothing under `/uploads/` can be read, listed or deleted over HTTP. Files land
+  in `<data>/uploads/` and are fetched with `npm run uploads:fetch` (rsync over
+  SSH to `out/uploads/`).
+
 ## Out of scope
 
 Integration with the existing hosting platform (later increment), user
@@ -69,4 +75,5 @@ accounts, uploads from the browser.
 |---|---|---|
 | 2026-11-11 | Container (local) | 401 without/with wrong credentials; 200 with; CSP, Permissions-Policy, nosniff, no-referrer on every response; JSON/MP3/JS MIME types; 206 range on MP3; import reports and failed imports 404; deep link → app. |
 | 2026-11-11 | Publish (local target) | Two releases published, image built from the published folder, served, rollback switched `current` in seconds. |
+| 2026-11-11 | Drop box (local container) | PUT 401 without credentials, 201 with, file intact; GET/DELETE 403, listing 404, bad names refused, 110 MB → 413; app and packages unaffected. E2E `send.spec.ts`: nothing sent before the click, zip holds take + comment + device. |
 | 2026-11-11 | I09-A1/A2 | **Not verified yet**: no server configured; real phones over mobile data. |

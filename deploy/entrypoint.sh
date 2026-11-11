@@ -17,3 +17,7 @@ else
   echo "or provide /srv/poppitch/.htpasswd" >&2
   exit 1
 fi
+# Write-only drop box for takes sent by singers (see nginx.conf /uploads/).
+mkdir -p /srv/poppitch/uploads /tmp/nginx-uploads
+chown nginx:nginx /srv/poppitch/uploads /tmp/nginx-uploads
+chmod 700 /srv/poppitch/uploads

@@ -109,8 +109,10 @@ function traceFromJson(j: {
   };
 }
 
-export function exportTakes(takes: TakeRecord[]): Uint8Array {
+export function exportTakes(takes: TakeRecord[], extra: Record<string, unknown> = {}): Uint8Array {
   const files: Record<string, Uint8Array> = {};
+  for (const [name, value] of Object.entries(extra))
+    files[name] = strToU8(JSON.stringify(value, null, 1));
   for (const t of takes) {
     const { audio, segments, ...meta } = t;
     const json = {
@@ -162,6 +164,34 @@ export async function importTakes(zip: Uint8Array): Promise<number> {
     n++;
   }
   return n;
+}
+
+/**
+ * Sends takes to the organiser (write-only drop box on the choir's server, same login).
+ * Only on an explicit click; the zip holds the takes, an optional comment and device details.
+ */
+export async function sendTakes(takes: TakeRecord[], comment: string): Promise<string> {
+  const zip = exportTakes(takes, {
+    "sent.json": {
+      sentAt: new Date().toISOString(),
+      comment,
+      userAgent: navigator.userAgent,
+      screen: { w: screen.width, h: screen.height, dpr: devicePixelRatio },
+      takes: takes.map((x) => ({ id: x.id, song: x.songId, part: x.partId, audio: !!x.audio })),
+    },
+  });
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${rand}.zip`;
+  const r = await fetch(`/uploads/${name}`, {
+    method: "PUT",
+    body: zip as BlobPart,
+    headers: { "Content-Type": "application/zip" },
+    credentials: "same-origin",
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return name;
 }
 
 export function download(data: Uint8Array, name: string, type: string): void {

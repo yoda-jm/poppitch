@@ -1,0 +1,276 @@
+/**
+ * Sample-accurate multi-track player driven by the AudioContext clock
+ * (specs/03-time-model.md §2, I04-R1..R5).
+ */
+import type { Beat } from "@poppitch/schema";
+import { contextTimeAt, perfTimeAt, type Segment } from "@poppitch/core";
+import type { LoadedTrack } from "./loader";
+
+export interface PlayerTracks {
+  part: LoadedTrack;
+  minus: LoadedTrack;
+}
+
+export interface PlayOptions {
+  from: number;
+  countInBars: number;
+  loop: { a: number; b: number } | null;
+  /** Stop automatically at this performance time (end of range). */
+  until: number | null;
+}
+
+type State = "stopped" | "playing";
+
+const LOOKAHEAD = 0.25;
+const TICK_MS = 40;
+const START_DELAY = 0.12;
+
+export class Player {
+  readonly ctx: AudioContext;
+  private readonly tracks: PlayerTracks;
+  private readonly beats: readonly Beat[];
+  private readonly duration: number;
+  readonly partGain: GainNode;
+  readonly minusGain: GainNode;
+  readonly clickGain: GainNode;
+  private sources: AudioBufferSourceNode[] = [];
+  private clicks: AudioScheduledSourceNode[] = [];
+  private timer: number | null = null;
+  private state: State = "stopped";
+  private segments: Segment[] = [];
+  private nextSegmentId = 1;
+  private opts: PlayOptions | null = null;
+  private nextBeatIndex = 0;
+  private metronomeOn = false;
+  private pausedAt = 0;
+  private clickBuffers: { hi: AudioBuffer; lo: AudioBuffer };
+  /** Called when a new segment starts (play, seek, loop iteration). */
+  onSegment: ((s: Segment, kind: "start" | "loop") => void) | null = null;
+  /** Called when playback stops by itself (end of range/song) or via stop(). */
+  onStop: ((p: number, reason: "end" | "user") => void) | null = null;
+
+  constructor(ctx: AudioContext, tracks: PlayerTracks, beats: readonly Beat[], duration: number) {
+    this.ctx = ctx;
+    this.tracks = tracks;
+    this.beats = beats;
+    this.duration = duration;
+    this.partGain = ctx.createGain();
+    this.minusGain = ctx.createGain();
+    this.clickGain = ctx.createGain();
+    this.partGain.connect(ctx.destination);
+    this.minusGain.connect(ctx.destination);
+    this.clickGain.connect(ctx.destination);
+    this.clickBuffers = { hi: makeClick(ctx, 1760), lo: makeClick(ctx, 1175) };
+  }
+
+  get playing(): boolean {
+    return this.state === "playing";
+  }
+
+  get allSegments(): readonly Segment[] {
+    return this.segments;
+  }
+
+  setVolumes(part: number, minus: number, click: number): void {
+    const now = this.ctx.currentTime;
+    this.partGain.gain.setTargetAtTime(part, now, 0.02);
+    this.minusGain.gain.setTargetAtTime(minus, now, 0.02);
+    this.clickGain.gain.setTargetAtTime(click, now, 0.02);
+  }
+
+  setMetronome(on: boolean): void {
+    this.metronomeOn = on;
+  }
+
+  /**
+   * Segment active at context time c: the last one started at or before c, or the first
+   * one when c is still in its count-in (segments are in ascending c0 order).
+   */
+  segmentAt(c: number): Segment | null {
+    let seg: Segment | null = this.segments[0] ?? null;
+    for (const x of this.segments) if (x.c0 <= c + 1e-9) seg = x;
+    return seg;
+  }
+
+  /** Performance time for a context time (negative during the count-in). */
+  perfAt(c: number): number {
+    if (this.state !== "playing") return this.pausedAt;
+    const seg = this.segmentAt(c);
+    return seg ? perfTimeAt(seg, c) : this.pausedAt;
+  }
+
+  get position(): number {
+    return this.state === "playing" ? this.perfAt(this.ctx.currentTime) : this.pausedAt;
+  }
+
+  play(opts: PlayOptions): Segment {
+    this.stopSources();
+    this.opts = opts;
+    this.segments = [];
+    this.state = "playing";
+    const beatSpacing = this.beatSpacingAt(opts.from);
+    const beatsPerBar = this.beatsPerBarAt(opts.from);
+    const countIn = opts.countInBars > 0 ? opts.countInBars * beatsPerBar * beatSpacing : 0;
+    const c0 = this.ctx.currentTime + START_DELAY + countIn;
+    if (countIn > 0) {
+      const n = opts.countInBars * beatsPerBar;
+      for (let k = n; k >= 1; k--) {
+        this.scheduleClick(c0 - k * beatSpacing, (n - k) % beatsPerBar === 0, true);
+      }
+    }
+    const seg = this.startSegment(opts.from, c0, "start");
+    this.nextBeatIndex = this.beats.findIndex((b) => b.seconds >= opts.from - 1e-6);
+    if (this.nextBeatIndex < 0) this.nextBeatIndex = this.beats.length;
+    this.timer = window.setInterval(() => this.tick(), TICK_MS);
+    this.tick();
+    return seg;
+  }
+
+  stop(reason: "end" | "user" = "user"): void {
+    if (this.state !== "playing") return;
+    const p = this.position;
+    this.pausedAt = Math.max(0, Math.min(this.duration, p));
+    this.state = "stopped";
+    this.stopSources();
+    if (this.timer !== null) window.clearInterval(this.timer);
+    this.timer = null;
+    this.onStop?.(this.pausedAt, reason);
+  }
+
+  seek(p: number): void {
+    this.pausedAt = Math.max(0, Math.min(this.duration, p));
+  }
+
+  dispose(): void {
+    this.stop();
+    this.partGain.disconnect();
+    this.minusGain.disconnect();
+    this.clickGain.disconnect();
+  }
+
+  private startSegment(p0: number, c0: number, kind: "start" | "loop"): Segment {
+    const seg: Segment = { id: this.nextSegmentId++, p0, c0 };
+    this.segments.push(seg);
+    for (const [track, gain] of [
+      [this.tracks.part, this.partGain],
+      [this.tracks.minus, this.minusGain],
+    ] as const) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = track.buffer;
+      src.connect(gain);
+      const offset = p0 + track.offset;
+      if (offset >= 0) src.start(c0, offset);
+      else src.start(c0 - offset, 0);
+      this.sources.push(src);
+    }
+    this.onSegment?.(seg, kind);
+    return seg;
+  }
+
+  private tick(): void {
+    if (this.state !== "playing" || !this.opts) return;
+    const now = this.ctx.currentTime;
+    const seg = this.segments[this.segments.length - 1]!;
+    const end = this.opts.loop ? this.opts.loop.b : (this.opts.until ?? this.duration);
+    const cEnd = contextTimeAt(seg, end);
+    // Metronome
+    if (this.metronomeOn) {
+      while (this.nextBeatIndex < this.beats.length) {
+        const b = this.beats[this.nextBeatIndex]!;
+        if (b.seconds >= end - 1e-6) break;
+        const c = contextTimeAt(seg, b.seconds);
+        if (c > now + LOOKAHEAD) break;
+        if (c >= now - 0.01) this.scheduleClick(c, b.downbeat, false);
+        this.nextBeatIndex++;
+      }
+    } else {
+      while (
+        this.nextBeatIndex < this.beats.length &&
+        contextTimeAt(seg, this.beats[this.nextBeatIndex]!.seconds) <= now + LOOKAHEAD
+      ) {
+        this.nextBeatIndex++;
+      }
+    }
+    if (cEnd <= now + LOOKAHEAD) {
+      if (this.opts.loop) {
+        // Seamless loop: stop current sources exactly at cEnd and start the next iteration there.
+        for (const s of this.sources) s.stop(cEnd);
+        this.sources = [];
+        this.startSegment(this.opts.loop.a, cEnd, "loop");
+        this.nextBeatIndex = this.beats.findIndex((b) => b.seconds >= this.opts!.loop!.a - 1e-6);
+        if (this.nextBeatIndex < 0) this.nextBeatIndex = this.beats.length;
+      } else if (now >= cEnd) {
+        this.pausedAt = end;
+        this.stop("end");
+        this.pausedAt = end >= this.duration - 0.05 ? 0 : end;
+      }
+    }
+  }
+
+  private scheduleClick(c: number, accent: boolean, countIn: boolean): void {
+    const src = this.ctx.createBufferSource();
+    src.buffer = accent ? this.clickBuffers.hi : this.clickBuffers.lo;
+    const g = this.ctx.createGain();
+    g.gain.value = countIn ? 1 : 1;
+    src.connect(g);
+    g.connect(countIn ? this.ctx.destination : this.clickGain);
+    src.start(Math.max(this.ctx.currentTime, c));
+    this.clicks.push(src);
+    src.onended = () => {
+      g.disconnect();
+      this.clicks = this.clicks.filter((x) => x !== src);
+    };
+  }
+
+  private stopSources(): void {
+    for (const s of this.sources) {
+      try {
+        s.stop();
+      } catch {
+        // not started
+      }
+      s.disconnect();
+    }
+    for (const s of this.clicks) {
+      try {
+        s.stop();
+      } catch {
+        // ignore
+      }
+    }
+    this.sources = [];
+    this.clicks = [];
+  }
+
+  beatSpacingAt(p: number): number {
+    const i = this.beats.findIndex((b) => b.seconds >= p - 1e-6);
+    const k = i < 0 ? this.beats.length - 2 : Math.max(0, Math.min(i, this.beats.length - 2));
+    const a = this.beats[k];
+    const b = this.beats[k + 1];
+    return a && b && b.seconds > a.seconds ? b.seconds - a.seconds : 0.5;
+  }
+
+  beatsPerBarAt(p: number): number {
+    const i = Math.max(
+      0,
+      this.beats.findIndex((b) => b.seconds >= p - 1e-6),
+    );
+    const occ = this.beats[i]?.occ;
+    const n = this.beats.filter((b) => b.occ === occ).length;
+    let max = 0;
+    for (const b of this.beats) if (b.occ === occ) max = Math.max(max, b.beat);
+    return Math.max(n, max, 1);
+  }
+}
+
+function makeClick(ctx: BaseAudioContext, freq: number): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const n = Math.round(0.04 * sr);
+  const b = ctx.createBuffer(1, n, sr);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    d[i] = 0.5 * Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 120);
+  }
+  return b;
+}

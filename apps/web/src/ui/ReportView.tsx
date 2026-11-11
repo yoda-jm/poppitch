@@ -1,0 +1,235 @@
+import { useMemo, useState } from "react";
+import type { Note } from "@poppitch/schema";
+import type { NoteResult, TakeReport } from "@poppitch/core";
+import { approx, num, t } from "../i18n/i18n";
+import { noteSentences, statusLabel } from "./wording";
+
+interface Props {
+  report: TakeReport;
+  notes: readonly Note[];
+  selectedNoteId: string | null;
+  onSelectNote: (id: string | null) => void;
+  onReplay?: (from: number, to: number) => void;
+  onLoop?: (from: number, to: number) => void;
+}
+
+const STATUS_ICON: Record<NoteResult["status"], string> = {
+  ok: "✓",
+  note: "·",
+  toWork: "!",
+  uncertain: "?",
+  missed: "∅",
+};
+
+export function ReportView({
+  report,
+  notes,
+  selectedNoteId,
+  onSelectNote,
+  onReplay,
+  onLoop,
+}: Props) {
+  const [onlyToWork, setOnlyToWork] = useState(false);
+  const byId = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
+  const resById = useMemo(() => new Map(report.notes.map((r) => [r.noteId, r])), [report]);
+  const s = report.summary;
+  const selected = selectedNoteId ? resById.get(selectedNoteId) : undefined;
+  const selectedNote = selectedNoteId ? byId.get(selectedNoteId) : undefined;
+
+  return (
+    <div className="report">
+      <section className="card summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">{t("report.summary")}</h2>
+        <p className="coverage">
+          {t("report.coverage", {
+            n: s.evaluable,
+            total: s.notes,
+            pct: num(s.evaluableShare * 100),
+          })}
+        </p>
+        {s.showAggregate && s.okShare !== null ? (
+          <div className="stats">
+            <div className="stat">
+              <span className="stat-value">{num(s.okShare * 100)}%</span>
+              <span className="stat-label">{t("report.okShare")}</span>
+            </div>
+            {s.medianAbsSustainCents !== null && (
+              <div className="stat">
+                <span className="stat-value">{approx(s.medianAbsSustainCents, 1)}</span>
+                <span className="stat-label">{t("report.medianAbsCents")}</span>
+              </div>
+            )}
+            {s.medianSustainCents !== null && Math.abs(s.medianSustainCents) >= 8 && (
+              <div className="stat">
+                <span className="stat-value">
+                  {s.medianSustainCents > 0 ? "+" : "−"}
+                  {approx(Math.abs(s.medianSustainCents), 1)}
+                </span>
+                <span className="stat-label">
+                  {t(s.medianSustainCents > 0 ? "report.tendencySharp" : "report.tendencyFlat")}
+                </span>
+              </div>
+            )}
+            {s.calibrated && s.onsetMedianMs !== null && (
+              <div className="stat">
+                <span className="stat-value">
+                  {s.onsetMedianMs > 0 ? "+" : "−"}
+                  {approx(Math.abs(s.onsetMedianMs), 10)}
+                </span>
+                <span className="stat-label">{t("report.onsetMedian")}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="muted">{t("report.notEnough")}</p>
+        )}
+        <p className="counts">
+          {t("report.counts", {
+            ok: s.ok,
+            note: s.note,
+            toWork: s.toWork,
+            uncertain: s.uncertain,
+            missed: s.missed,
+          })}
+        </p>
+        {!s.calibrated && <p className="muted">{t("report.timingNotCalibrated")}</p>}
+        {s.calibrated && s.entryMedianMs !== null && Math.abs(s.entryMedianMs) >= 40 && (
+          <p>
+            {t(s.entryMedianMs < 0 ? "report.entriesEarly" : "report.entriesLate", {
+              ms: approx(Math.abs(s.entryMedianMs), 10),
+            })}
+          </p>
+        )}
+        {report.extras.length > 0 && <p>{t("report.extras", { n: report.extras.length })}</p>}
+      </section>
+
+      {selected && selectedNote && (
+        <section className="card note-detail" aria-live="polite">
+          <h3>
+            {t("report.noteTitle", { m: selectedNote.measureNumber })}
+            {selectedNote.lyric ? ` · « ${selectedNote.lyric.text} »` : ""}
+            <span className={`badge st-${selected.status}`}>{statusLabel(selected.status)}</span>
+          </h3>
+          <ul>
+            {noteSentences(selected, s.calibrated).map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+          <p className="muted small">
+            {t("report.measuredWindow", {
+              from: num(selected.window.fromSeconds, 2),
+              to: num(selected.window.toSeconds, 2),
+              res: num(selected.resolutionMs, 0),
+              cov: num(selected.coverage * 100),
+            })}
+          </p>
+          <div className="row">
+            {onReplay && (
+              <button
+                className="btn"
+                onClick={() =>
+                  onReplay(selectedNote.startSeconds - 1, selectedNote.endSeconds + 0.5)
+                }
+              >
+                {t("report.replay")}
+              </button>
+            )}
+            <button className="btn ghost" onClick={() => onSelectNote(null)}>
+              {t("common.close")}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="card">
+        <div className="row spread">
+          <h2>{t("report.phrases")}</h2>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={onlyToWork}
+              onChange={(e) => setOnlyToWork(e.target.checked)}
+            />
+            {t("report.onlyToWork")}
+          </label>
+        </div>
+        <ol className="phrases">
+          {report.phrases.map((p) => {
+            const rs = p.noteIds.map((id) => resById.get(id)).filter((x): x is NoteResult => !!x);
+            if (onlyToWork && !rs.some((r) => r.status === "toWork" || r.status === "missed"))
+              return null;
+            const first = byId.get(p.noteIds[0]!);
+            const last = byId.get(p.noteIds[p.noteIds.length - 1]!);
+            const lyric = p.noteIds
+              .map((id) => byId.get(id)?.lyric)
+              .filter((l) => !!l)
+              .map(
+                (l) => l!.text + (l!.syllabic === "begin" || l!.syllabic === "middle" ? "" : " "),
+              )
+              .join("")
+              .trim();
+            return (
+              <li key={p.id} className="phrase">
+                <div className="phrase-head">
+                  <span className="muted small">
+                    {t("report.measures", {
+                      a: first?.measureNumber ?? "",
+                      b: last?.measureNumber ?? "",
+                    })}
+                  </span>
+                  <span className="phrase-lyric">{lyric || "—"}</span>
+                  {p.okShare !== null && (
+                    <span className="small">
+                      {t("report.phraseOk", { pct: num(p.okShare * 100) })}
+                    </span>
+                  )}
+                  {p.timingTrendMsPerS !== null && Math.abs(p.timingTrendMsPerS) > 30 && (
+                    <span className="small">
+                      {t(p.timingTrendMsPerS < 0 ? "report.rushing" : "report.dragging")}
+                    </span>
+                  )}
+                </div>
+                <div className="note-chips">
+                  {rs.map((r) => {
+                    const n = byId.get(r.noteId);
+                    return (
+                      <button
+                        key={r.noteId}
+                        className={`chip st-${r.status}${selectedNoteId === r.noteId ? " selected" : ""}`}
+                        onClick={() => onSelectNote(r.noteId)}
+                        aria-label={`${n?.lyric?.text ?? ""} ${statusLabel(r.status)}`}
+                      >
+                        <span aria-hidden="true">{STATUS_ICON[r.status]}</span>{" "}
+                        {n?.lyric?.text ?? "♪"}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(onReplay || onLoop) && first && last && (
+                  <div className="row">
+                    {onReplay && (
+                      <button
+                        className="btn small"
+                        onClick={() => onReplay(first.startSeconds - 0.5, last.endSeconds + 0.5)}
+                      >
+                        {t("report.replay")}
+                      </button>
+                    )}
+                    {onLoop && (
+                      <button
+                        className="btn small ghost"
+                        onClick={() => onLoop(first.startSeconds, last.endSeconds)}
+                      >
+                        {t("report.loopHere")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  );
+}

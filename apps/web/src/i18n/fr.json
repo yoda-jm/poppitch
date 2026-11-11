@@ -188,6 +188,8 @@
   "report.replay": "Réécouter",
   "report.replayAll": "Réécouter toute ma prise avec les autres voix",
   "report.rushing": "tendance à presser",
+  "report.sendTake": "Envoyer cette prise à l’organisateur (avec l’audio)",
+  "report.sendTakeExplain": "Cette prise sera envoyée sur le serveur du chœur, visible seulement par l’organisateur, pour l’aider à améliorer l’analyse : l’enregistrement de ta voix, la courbe de hauteur et les résultats. Rien n’est envoyé sans ce bouton, et l’audio n’est pas gardé sur ton appareil si l’option est désactivée.",
   "report.summary": "Résumé",
   "report.sungAt": "Prise chantée à {pct} % de la vitesse.",
   "report.tendencyFlat": "tendance un peu basse (cents)",

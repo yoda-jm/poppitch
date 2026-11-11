@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { midiName, thresholdsFor } from "@poppitch/core";
 import { loadSong, type LoadedSong } from "../../audio/loader";
 import { href } from "../../app/router";
 import { getSettings, updateSettings, useSettings } from "../../app/settings";
 import { approx, num, t } from "../../i18n/i18n";
 import type { HighwayState, NoteMarker } from "../../render/highway";
-import { compactAudio, newTakeId, saveTake } from "../../storage/takes";
+import { compactAudio, newTakeId, saveTake, sendTakes, type TakeRecord } from "../../storage/takes";
 import { HighwayCanvas } from "../HighwayCanvas";
 import { ReportView } from "../ReportView";
 import { PracticeController, passRates, type Snapshot } from "./controller";
@@ -103,6 +103,11 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
   const [hud, setHud] = useState({ measure: measures[0]!.number, lyric: "", now: 0 });
   const [showMix, setShowMix] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  /**
+   * The last take as saved, plus its recording (kept in memory only, for replay). Lets the
+   * singer send it with the audio even when "keep audio" is off: the click is the consent.
+   */
+  const lastSent = useRef<{ record: TakeRecord; withAudio: () => TakeRecord } | null>(null);
   const range = useMemo(
     () => ({
       from: measures[fromOcc]!.startSeconds,
@@ -137,7 +142,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     const take = ctrl.lastTake;
     const id = newTakeId();
     const label = `${measures[fromOcc]!.number}–${measures[toOcc]!.number}`;
-    void saveTake({
+    const record: TakeRecord = {
       schema: 1,
       id,
       createdAt: Date.now(),
@@ -162,7 +167,23 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               segments: take.segments,
             }
           : null,
-    })
+    };
+    lastSent.current = {
+      record,
+      withAudio: () =>
+        take && !record.audio
+          ? {
+              ...record,
+              audio: {
+                ...compactAudio(take.pcm, take.sampleRate),
+                firstFrame: take.firstFrame,
+                contextRate: take.sampleRate,
+                segments: take.segments,
+              },
+            }
+          : record,
+    };
+    void saveTake(record)
       .then(() => setSaved(id))
       .catch(() => setSaved(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -609,6 +630,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               loopRange(a, b);
             }}
           />
+          {lastSent.current && <SendTake take={lastSent.current} />}
           {seg.report.summary.calibrated ? null : (
             <p className="muted small">
               {t("practice.latencyUsed", { ms: approx(snap.latencyMs, 5) })}
@@ -616,6 +638,60 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** "Send this take to the organiser (with the audio)" under the report. */
+function SendTake({ take }: { take: { record: TakeRecord; withAudio: () => TakeRecord } }) {
+  const [state, setState] = useState<"idle" | "form" | "busy" | "sent">("idle");
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const id = take.record.id;
+  useEffect(() => {
+    setState("idle");
+    setError(null);
+  }, [id]);
+  if (state === "sent") return <p role="status">{t("takes.sent", { n: 1 })}</p>;
+  if (state === "idle")
+    return (
+      <button className="btn ghost" onClick={() => setState("form")}>
+        {t("report.sendTake")}
+      </button>
+    );
+  return (
+    <div className="card send-card">
+      <p>{t("report.sendTakeExplain")}</p>
+      <label className="stack">
+        {t("takes.sendComment")}
+        <textarea
+          rows={3}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder={t("takes.sendCommentPlaceholder")}
+        />
+      </label>
+      {error && <p role="alert">{t("takes.sendFailed", { error })}</p>}
+      <div className="row wrap">
+        <button
+          className="btn accent"
+          disabled={state === "busy"}
+          onClick={() => {
+            setState("busy");
+            sendTakes([take.withAudio()], comment.trim())
+              .then(() => setState("sent"))
+              .catch((e: unknown) => {
+                setError(e instanceof Error ? e.message : String(e));
+                setState("form");
+              });
+          }}
+        >
+          {state === "busy" ? t("takes.sending") : t("takes.send")}
+        </button>
+        <button className="btn ghost" disabled={state === "busy"} onClick={() => setState("idle")}>
+          {t("common.cancel")}
+        </button>
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   hzToMidi,
   rangeForPart,
   thresholdsFor,
+  centreAtEnd,
   type Segment,
   type Strictness,
 } from "@poppitch/core";
@@ -274,9 +275,11 @@ export class PracticeController {
       this.live.push({ t, midi, conf: f.conf, db: f.db });
       if (this.player.playing && voiced && f.conf >= 0.5) {
         const n = this.noteAt(t);
-        if (n) {
+        // Judge the perceived pitch (vibrato averaged out), as the report does.
+        const centre = centreAtEnd(this.live);
+        if (n && !Number.isNaN(centre)) {
           let best = Infinity;
-          for (const p of n.pitches) best = Math.min(best, Math.abs((midi - p) * 100));
+          for (const p of n.pitches) best = Math.min(best, Math.abs((centre - p) * 100));
           if (best <= tol) {
             const k = (this.litFrames.get(n.id) ?? 0) + 1;
             this.litFrames.set(n.id, k);

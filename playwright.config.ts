@@ -41,6 +41,15 @@ export default defineConfig({
         launchOptions: { args: fakeMic("voice-a3-flat60.wav") },
       },
     },
+    {
+      name: "vibrato",
+      testMatch: /vibrato\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        channel: "chrome",
+        launchOptions: { args: fakeMic("voice-a3-vibrato.wav") },
+      },
+    },
   ],
   webServer: {
     command: "npm run dev -w @poppitch/web -- --port 5174 --host localhost --strictPort",

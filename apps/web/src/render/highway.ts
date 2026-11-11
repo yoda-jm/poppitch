@@ -4,7 +4,25 @@
  * Plain Canvas 2D, allocation-light, DPR aware.
  */
 import type { MeasureOccurrence, Note } from "@poppitch/schema";
-import { midiName } from "@poppitch/core";
+import {
+  CENTRE_WINDOW_S,
+  centreAtEnd,
+  centrePitches,
+  isVoicedFrame,
+  midiName,
+} from "@poppitch/core";
+
+/** First index with t >= time (trace ascending in time). */
+function lowerBound(trace: readonly TracePoint[], time: number): number {
+  let lo = 0;
+  let hi = trace.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (trace[mid]!.t < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
 export interface TracePoint {
   t: number;
@@ -348,9 +366,11 @@ export class Highway {
 
     // Tip: current pitch, arrow and cents readout.
     const last = s.trace.length ? s.trace[s.trace.length - 1]! : null;
-    if (last && !Number.isNaN(last.midi) && s.now - last.t < 0.15) {
-      const y = yOf(last.midi);
-      const dev = this.deviation(last.t, last.midi, s.notes);
+    const tipMidi = last ? centreAtEnd(s.trace) : NaN;
+    if (last && !Number.isNaN(tipMidi) && s.now - last.t < 0.15) {
+      // Tip of the perceived-pitch ribbon: no vibrato flicker on the arrow and readout.
+      const y = yOf(tipMidi);
+      const dev = this.deviation(last.t, tipMidi, s.notes);
       ctx.fillStyle = p.text;
       ctx.beginPath();
       ctx.arc(x0, y, 5, 0, Math.PI * 2);
@@ -396,34 +416,56 @@ export class Highway {
     const p = this.palette;
     const tMin = s.now - (this.w * s.playheadX) / s.pxPerSecond - 0.1;
     const tMax = dashed ? Infinity : s.now + (this.w * (1 - s.playheadX)) / s.pxPerSecond;
-    // binary search start
-    let lo = 0;
-    let hi = trace.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (trace[mid]!.t < tMin) lo = mid + 1;
-      else hi = mid;
+    const first = lowerBound(trace, tMin);
+    // Centre (perceived) pitch needs half a window of context on each side.
+    const from = lowerBound(trace, tMin - CENTRE_WINDOW_S);
+    const to = Math.min(trace.length, lowerBound(trace, tMax + CENTRE_WINDOW_S));
+    const centre = centrePitches(trace, from, to);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // 1. Raw curve: thin, exact, neutral (shows vibrato and scoops as sung).
+    if (!dashed) {
+      ctx.strokeStyle = p.text;
+      ctx.lineWidth = 1.25;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      let have = false;
+      let prevX = 0;
+      for (let i = first; i < to; i++) {
+        const f = trace[i]!;
+        if (f.t > tMax) break;
+        if (!isVoicedFrame(f)) {
+          have = false;
+          continue;
+        }
+        const x = xOf(f.t);
+        const y = yOf(f.midi);
+        if (have && x - prevX < 30) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+        prevX = x;
+        have = true;
+      }
+      ctx.stroke();
     }
-    const wobble = s.reducedMotion ? 0 : 1.2;
-    let phase = 0;
+
+    // 2. Perceived pitch ribbon: vibrato averaged out; colour and thickness from it.
     let prevX = 0;
     let prevY = 0;
     let have = false;
-    ctx.lineCap = "round";
-    for (let i = lo; i < trace.length; i++) {
+    for (let i = first; i < to; i++) {
       const f = trace[i]!;
       if (f.t > tMax) break;
-      if (Number.isNaN(f.midi) || f.conf < 0.35) {
+      const c = centre[i - from]!;
+      if (Number.isNaN(c)) {
         have = false;
         continue;
       }
       const x = xOf(f.t);
-      phase += 2 * Math.PI * 440 * Math.pow(2, (f.midi - 69) / 12) * 0.00002;
-      const y = yOf(f.midi) + Math.sin(phase + performance.now() / 120) * wobble;
+      const y = yOf(c);
       if (have && x - prevX < 30) {
-        const dev = this.deviation(f.t, f.midi, s.notes);
-        const thick = Math.max(2, Math.min(10, (f.db + 60) / 5));
-        ctx.globalAlpha = dashed ? 0.5 : Math.max(0.25, Math.min(1, f.conf));
+        const dev = this.deviation(f.t, c, s.notes);
+        ctx.globalAlpha = dashed ? 0.5 : Math.max(0.25, Math.min(0.9, f.conf));
         ctx.strokeStyle =
           dev === null
             ? p.text
@@ -432,7 +474,7 @@ export class Highway {
               : dev > 0
                 ? p.sharp
                 : p.flat;
-        ctx.lineWidth = dashed ? 2 : thick;
+        ctx.lineWidth = dashed ? 2 : Math.max(2, Math.min(10, (f.db + 60) / 5));
         if (dashed) ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(prevX, prevY);

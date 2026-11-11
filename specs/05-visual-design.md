@@ -57,12 +57,22 @@ report comes second.
 
 ## 3. The voice trace ("wave")
 
-- A continuous ribbon following the detected pitch, drawn from the playhead
-  backwards, with an animated texture whose phase advances with frequency
-  (the wave visibly "vibrates" faster on higher notes).
+Two layers, as in DAW pitch editors (a note's perceived pitch plus the raw
+pitch curve):
+
+- **Raw curve**: a thin neutral line following the detected pitch exactly
+  (vibrato, scoops and jitter shown as sung, no decoration).
+- **Perceived-pitch ribbon**: the raw curve averaged over about one vibrato
+  cycle (0.2 s, `core/pitch/centre.ts`), so a vibrato does not move it while
+  slides and note changes do. At the live head the window is causal (lag at
+  most 0.1 s); as later frames arrive, earlier points are recomputed with a
+  centred window, so the ribbon settles behind the playhead. Colour, the
+  ▲/▼ arrow, the cents readout and the live lighting of notes all use the
+  ribbon, so a vibrato around the right pitch counts as in tune (consistent
+  with the report, which judges the vibrato centre).
 - **Thickness follows the voice level**; the ribbon fades where confidence
-  drops and is interrupted on unvoiced frames (no line drawn across
-  consonants or breaths).
+  drops and both layers are interrupted on unvoiced frames (no line drawn
+  across consonants or breaths).
 - Colour reflects deviation from the nearest target, with a second cue (a
   small arrow ▲/▼ at the tip when the voice is sharp/flat beyond tolerance),
   so colour is never the only signal.

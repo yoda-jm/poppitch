@@ -7,6 +7,7 @@ export * from "./timing";
 export * from "./pitch/types";
 export * from "./pitch/harmonic";
 export * from "./pitch/yin";
+export * from "./pitch/centre";
 export * from "./analysis/thresholds";
 export * from "./analysis/analyze";
 export * from "./calibration/roundtrip";

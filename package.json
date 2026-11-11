@@ -22,7 +22,10 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "import": "tsx tools/importer/src/cli.ts",
-    "publish:server": "tsx tools/importer/src/publish.ts"
+    "publish:server": "tsx tools/importer/src/publish.ts",
+    "dev:cert": "sh scripts/dev-cert.sh",
+    "serve": "npm run build && npm run preview -w @poppitch/web",
+    "fixtures": "tsx fixtures/generate.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -1,0 +1,15 @@
+# Example for the private server. Run from the folder given as POPPITCH_DEPLOY_PATH,
+# with its own .env holding the credentials (never committed).
+services:
+  poppitch:
+    build:
+      context: ./image
+    image: poppitch:latest
+    restart: unless-stopped
+    environment:
+      POPPITCH_BASIC_AUTH_USER: ${POPPITCH_BASIC_AUTH_USER}
+      POPPITCH_BASIC_AUTH_PASSWORD_HASH: ${POPPITCH_BASIC_AUTH_PASSWORD_HASH}
+    volumes:
+      - ./:/srv/poppitch:ro
+    ports:
+      - "${POPPITCH_PORT:-8080}:80"

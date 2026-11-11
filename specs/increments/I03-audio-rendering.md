@@ -28,7 +28,9 @@ Other timbres (backlog), stereo mixes, in-browser synthesis.
    `POPPITCH_SOUNDFONT` and a fixed gain. Render `full` the same way.
 3. Downmix to mono. Apply **one** gain for the whole song (peak of `full`
    at −1 dBFS), identical for every file.
-4. Encode with ffmpeg using the codec chosen by S1.
+4. Encode (MP3 via `lame` by default; codec to be confirmed by S1). Before
+   encoding, trim the median FluidSynth start latency from every file (same
+   amount for all files of the song, so they stay aligned).
 5. Checks (written to `import-report.json`):
    - decode each encoded file back with ffmpeg and find the first onset;
      it must be within ±5 ms of the earliest note of that file
@@ -67,9 +69,6 @@ Other timbres (backlog), stereo mixes, in-browser synthesis.
 ## Acceptance criteria
 
 - **I03-A1** For Ref A, every file passes the offset and sum checks.
-  Measured on 2026-11-10 with an uncompressed WAV render of the bass: first
-  onset at 0.0 ms for a first note at 0.000 s. The encoded files must keep
-  this.
 - **I03-A2** S1 decision table filled in, with measurements from at least
   one Android phone and one iPhone.
 - **I03-A3** Listening check on Ref A: each `part-X` contains only that part;
@@ -92,4 +91,6 @@ Other timbres (backlog), stereo mixes, in-browser synthesis.
 
 | Date | Check | Result |
 |---|---|---|
-| 2026-11-10 | Prototype: Ref A bass rendered with FluidSynth (GM piano) from the MuseScore MIDI | First onset 0.0 ms vs expected 0.000 s (WAV, no encoding) |
+| 2026-11-10 | Prototype: Ref A bass rendered with FluidSynth from the MuseScore MIDI | **Invalid**: the prototype kept the wrong MIDI track (MuseScore stores the tempo map in the first instrument track, not in a conductor track). Superseded by the next rows. |
+| 2026-11-11 | Ref A, importer render (FluidR3 GM piano, 44.1 kHz mono, LAME 96 kb/s) | FluidSynth starts each render ~3.3 ms after the MIDI note; the importer trims the median, leaving every file within ±0.71 ms of its first MIDI note. `part + minus − full` residual: −60 dB for all 4 parts. MP3 decoded back with ffmpeg: onset shift ≤ 0.02 ms. |
+| 2026-11-11 | Encoder | This ffmpeg build has no MP3 encoder; MP3 is encoded with `lame` (`POPPITCH_LAME_BIN`), ffmpeg only decodes for checks. |

@@ -1,0 +1,216 @@
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import {
+  IndexSchema,
+  ManifestSchema,
+  OverridesSchema,
+  SCHEMA_VERSION,
+  TimelineSchema,
+  parseOrThrow,
+  type Index,
+  type Manifest,
+  type Overrides,
+  type Timeline,
+} from "@poppitch/schema";
+import { build, cleanFileTitle, slugify, type BuildReport } from "./build";
+import type { ImporterConfig } from "./env";
+import { parseMidi } from "./midi";
+import { parseMpos } from "./mpos";
+import { exportScore } from "./mscore";
+import { parseMusicXml } from "./musicxml";
+import { fluidsynthVersion, renderSong, SAMPLE_RATE, type RenderOutput } from "./render";
+
+export const IMPORTER_VERSION = "0.1.0";
+
+export interface ImportOptions {
+  audio: boolean;
+  allowOffset: boolean;
+}
+
+export interface ImportResult {
+  id: string;
+  title: string;
+  status: "ok" | "warning" | "error";
+  parts: number;
+  singable: number;
+  notes: number;
+  occurrences: number;
+  warnings: number;
+  errors: string[];
+  outDir: string | null;
+}
+
+async function loadOverrides(cfg: ImporterConfig, keys: string[]): Promise<Overrides | null> {
+  for (const k of keys) {
+    const p = join(cfg.overridesDir, `${k}.json`);
+    if (existsSync(p))
+      return parseOrThrow(OverridesSchema, JSON.parse(await readFile(p, "utf8")), p);
+  }
+  return null;
+}
+
+function sha256(data: string | Uint8Array): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+export async function importScore(
+  cfg: ImporterConfig,
+  source: string,
+  opts: ImportOptions,
+): Promise<ImportResult> {
+  const fileBase = basename(source);
+  const sourceBytes = new Uint8Array(await readFile(source));
+  const ex = await exportScore(cfg.mscore, source);
+  try {
+    const xml = parseMusicXml(ex.musicxml);
+    const midi = parseMidi(ex.midi);
+    const mpos = parseMpos(ex.mpos);
+    let overrides = await loadOverrides(cfg, [slugify(cleanFileTitle(fileBase))]);
+    if (!overrides && xml.title) overrides = await loadOverrides(cfg, [slugify(xml.title)]);
+    const b = build(xml, midi, mpos, fileBase, overrides);
+    const unrolledJump = new Set(b.report.measureOrder).size < b.report.measureOrder.length;
+    const sourceText = /\.(musicxml|xml)$/i.test(fileBase)
+      ? new TextDecoder().decode(sourceBytes)
+      : "";
+    if (/(dalsegno|dacapo)=/.test(sourceText) && !unrolledJump) {
+      b.report.warnings.push(
+        "The score has D.S./D.C. jumps that MuseScore does not restore from MusicXML; import the .mscz to unroll them",
+      );
+    }
+    const report: BuildReport & { render?: Omit<RenderOutput, "files"> } = b.report;
+    const finalDir = join(cfg.arrangementsDir, b.id);
+    const tmpDir = join(cfg.arrangementsDir, `.tmp-${b.id}-${process.pid}`);
+    await rm(tmpDir, { recursive: true, force: true });
+    await mkdir(join(tmpDir, "audio"), { recursive: true });
+
+    let audio: Manifest["audio"] = null;
+    const partAudio = new Map<string, NonNullable<Manifest["parts"][number]["audio"]>>();
+    let duration =
+      Math.max(b.lastNoteEndSeconds, b.measures[b.measures.length - 1]!.endSeconds) + 1;
+    if (opts.audio && report.status !== "error") {
+      const allTracks = b.partDecisions.flatMap((d) => d.midiTracks);
+      const singable = new Map(
+        b.partDecisions.filter((d) => d.singable).map((d) => [d.id, d.midiTracks]),
+      );
+      const singableTracks = new Set([...singable.values()].flat());
+      const r = await renderSong(cfg, ex.midi, ex.dir, tmpDir, allTracks, singable, singableTracks);
+      const { files, ...rest } = r;
+      report.render = rest;
+      for (const f of r.failures) {
+        if (f.includes("onset") && !opts.allowOffset) report.errors.push(f);
+        else report.warnings.push(f);
+      }
+      duration = r.durationSeconds;
+      audio = {
+        full: files.get("full")!,
+        codec: "mp3",
+        sampleRate: SAMPLE_RATE,
+        channels: 1,
+        renderer: {
+          engine: `fluidsynth ${await fluidsynthVersion(cfg)}`,
+          soundfont: basename(cfg.soundfont).replace(/\.(sf2|sf3)$/i, ""),
+          voiceProgram: cfg.voiceProgram,
+        },
+      };
+      for (const id of singable.keys()) {
+        partAudio.set(id, { part: files.get(`part-${id}`)!, minus: files.get(`minus-${id}`)! });
+      }
+    }
+    report.status = report.errors.length ? "error" : report.warnings.length ? "warning" : "ok";
+
+    const timeline: Timeline = { schemaVersion: SCHEMA_VERSION, parts: b.timeline };
+    const manifestBody: Omit<Manifest, "contentHash"> = {
+      schemaVersion: SCHEMA_VERSION,
+      id: b.id,
+      title: b.title,
+      source: {
+        sha256: sha256(sourceBytes),
+        musescoreVersion: ex.musescoreVersion,
+        importerVersion: IMPORTER_VERSION,
+      },
+      tuningA4Hz: 440,
+      durationSeconds: duration,
+      key: b.key,
+      tempoMap: b.tempoMap,
+      measures: b.measures,
+      beats: b.beats,
+      parts: b.parts.map((p) => ({ ...p, audio: partAudio.get(p.id) ?? null })),
+      audio,
+    };
+    const timelineJson = JSON.stringify(timeline);
+    const audioHashes = [...partAudio.values()]
+      .flatMap((a) => [a.part.bytes, a.minus.bytes])
+      .join(",");
+    const contentHash = `sha256:${sha256(JSON.stringify(manifestBody) + timelineJson + audioHashes).slice(0, 16)}`;
+    const manifest: Manifest = { ...manifestBody, contentHash };
+    parseOrThrow(ManifestSchema, manifest, "manifest");
+    parseOrThrow(TimelineSchema, timeline, "timeline");
+
+    await writeFile(join(tmpDir, "import-report.json"), JSON.stringify(report, null, 2));
+    const notes = Object.values(b.timeline).reduce((s, p) => s + p.notes.length, 0);
+    const result: ImportResult = {
+      id: b.id,
+      title: b.title,
+      status: report.status,
+      parts: b.parts.length,
+      singable: b.parts.filter((p) => p.singable).length,
+      notes,
+      occurrences: b.measures.length,
+      warnings: report.warnings.length,
+      errors: report.errors,
+      outDir: null,
+    };
+    if (report.status === "error") {
+      // Keep the report for inspection, never publish a broken package.
+      const failDir = join(cfg.arrangementsDir, ".failed", b.id);
+      await rm(failDir, { recursive: true, force: true });
+      await mkdir(join(cfg.arrangementsDir, ".failed"), { recursive: true });
+      await rename(tmpDir, failDir);
+      return result;
+    }
+    await writeFile(join(tmpDir, "manifest.json"), JSON.stringify(manifest, null, 1));
+    await writeFile(join(tmpDir, "timeline.json"), timelineJson);
+    await rm(finalDir, { recursive: true, force: true });
+    await rename(tmpDir, finalDir);
+    result.outDir = finalDir;
+    return result;
+  } finally {
+    await rm(ex.dir, { recursive: true, force: true });
+  }
+}
+
+/** Rebuilds index.json from every package's manifest (I02 step 10). */
+export async function rebuildIndex(cfg: ImporterConfig): Promise<Index> {
+  await mkdir(cfg.arrangementsDir, { recursive: true });
+  const songs: Index["songs"] = [];
+  for (const d of await readdir(cfg.arrangementsDir, { withFileTypes: true })) {
+    if (!d.isDirectory() || d.name.startsWith(".")) continue;
+    const mp = join(cfg.arrangementsDir, d.name, "manifest.json");
+    if (!existsSync(mp)) continue;
+    const m = parseOrThrow(ManifestSchema, JSON.parse(await readFile(mp, "utf8")), mp);
+    const tl = join(cfg.arrangementsDir, d.name, "timeline.json");
+    const tlBytes = existsSync(tl) ? (await readFile(tl)).length : 0;
+    const audioBytes =
+      (m.audio?.full.bytes ?? 0) +
+      m.parts.reduce((s, p) => s + (p.audio ? p.audio.part.bytes + p.audio.minus.bytes : 0), 0);
+    songs.push({
+      id: m.id,
+      title: m.title,
+      durationSeconds: m.durationSeconds,
+      parts: m.parts.map((p) => ({ id: p.id, label: p.label, singable: p.singable })),
+      contentHash: m.contentHash,
+      downloadBytes: tlBytes + audioBytes,
+    });
+  }
+  songs.sort((a, b) => a.title.localeCompare(b.title, "fr"));
+  const index: Index = {
+    schemaVersion: SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    songs,
+  };
+  parseOrThrow(IndexSchema, index, "index");
+  await writeFile(join(cfg.arrangementsDir, "index.json"), JSON.stringify(index, null, 1));
+  return index;
+}

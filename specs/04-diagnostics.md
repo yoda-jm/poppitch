@@ -60,9 +60,10 @@ absolute sustain median (D4).
 | Measurement | Definition | Default thresholds |
 |---|---|---|
 | **Onset delta** | `t_on − s` in ms (positive = late). Resolution = hop. Requires calibration (I07), otherwise "not calibrated". | in time: ±60 ms · slightly early/late: 60–150 ms · clearly: > 150 ms |
-| **Attack pitch** | Median `c` over the first 30 ms after `t_on`. Direction: below / above / on target. | on target: \|c\| ≤ 30 |
-| **Convergence time** | From `t_on` to the first time `c` enters ±T_conv and stays there ≥ 80 ms. If never: "did not settle". | T_conv = 25 cents |
-| **Sustain intonation** | Median `c` from convergence (or 30% of the note if it never settled) to 85% of the note. Spread = 1.4826 · MAD. | in tune: \|median\| ≤ 20 · slightly sharp/flat: 20–50 · clearly: > 50 |
+| **Vowel onset** | `t_on` is the vowel, not the first voiced frame: a voiced consonant (m, n, l, v…) sounds first, quieter and lower. First frame within 6 dB of the note's level, at most 120 ms after the first voiced frame. Choirs place the consonant before the beat, the vowel on it. | |
+| **Attack pitch** | Median `c` over the first 30 ms after `t_on`. Direction: below / above / on target. Descriptive: it is a finding (`attackBelow`/`attackAbove`) only if the note is not reached within the convergence allowance. Reached in time, it is worded as a normal scoop, or as a slide from the previous note when > 100 cents. | on target: \|c\| ≤ 30 |
+| **Convergence time** | From `t_on` to the first time `c` enters ±T_conv and stays there ≥ 80 ms. If never: "did not settle" — unless the note is held steadily off target (spread ≤ T_conv), then only the sustain band applies. Allowance 200 ms (pop scoops are corrected in 100–200 ms), + 30 ms per semitone when sliding legato from a different previous note. | T_conv = 30 cents |
+| **Sustain intonation** | Median `c` from convergence (or 30% of the note if it never settled) to 85% of the note; with vibrato, median of the cycle-averaged pitch. Spread = 1.4826 · MAD. | **in tune** ≤ 15 · **acceptable** 15–30 (still OK) · **to fix** 30–50 · **off** > 50 |
 | **Drift** | Robust slope of `c` over the sustain (Theil–Sen), cents per second. Only for sustains ≥ 600 ms. | reported if \|slope\| · duration > 25 cents |
 | **Release** | `t_off − e`. Early release if < −150 ms on a note ≥ 500 ms. Held into a rest if > +200 ms. | |
 | **Neighbouring note** | Sustain median within ±35 cents of another semitone, with the median off target by ≥ 70 cents, stable (spread < 30). Reported as "+1 semitone", "−2 semitones"... | |
@@ -76,7 +77,7 @@ absolute sustain median (D4).
 |---|---|
 | `uncertain` | Coverage < 50%, or mean confidence < C_report, or clipping/low level on the note |
 | `missed` | See above |
-| `ok` | Sustain in tune, attack on target or converged within 150 ms, onset in time (if calibrated) |
+| `ok` | Sustain in tune or acceptable, converged within the allowance, onset in time (if calibrated) |
 | `toWork` | Any measurement in "clearly" range, or neighbouring note, or did not settle |
 | `note` | Everything else ("slightly" results): shown, not highlighted |
 
@@ -84,7 +85,9 @@ Exceptions:
 
 - **Glissando-flagged notes** (`glissandoIn`): no attack direction or
   convergence; sustain only.
-- **Short notes**: presence and mean pitch only.
+- **Short notes** (< 250 ms, e.g. fast 16ths): presence and the median pitch
+  of the central half of the written note only (the edges are legato
+  transitions).
 - **Grace notes**: never scored.
 - Low-confidence frames during consonants or breaths are ignored. They never
   count as a wrong note.
@@ -123,13 +126,17 @@ All strings are in `i18n`. Example French templates (the UI language):
 
 ## 7. Pitch tolerance and strictness presets
 
-**Pitch tolerance** is set in commas (1 comma = 1/9 of a whole tone ≈ 22.2
-cents, as taught in French solfège), from ±0.5 to ±3 in quarter steps,
-default **±1 comma** (≈ 22 cents, a realistic band for amateur choir
-practice). It sets the in-tune band (`sustainInTuneCents`, also the live
-green band); the other pitch bands (attack, convergence, clear deviation,
-drift) keep their ratio to it. Classification bands (neighbour/octave snap)
-do not move.
+**Pitch tolerance** is set in cents (100 cents = one semitone), from ±10 to
+±60 in steps of 5, default **±30** (about a third of a semitone). It is the
+**acceptable** limit (`sustainAcceptableCents`, also the live green band and
+the "% justes"); in tune is half of it and "to fix" ends at 5/3 of it, which
+gives the pedagogical bands 15 / 30 / 50 by default. These are teaching
+bands, not universal perception limits: in close a cappella harmony 15–20
+cents already beat, and just-intonation thirds differ from equal temperament
+by about 14 cents. The other pitch bands (attack, convergence, drift) keep
+their ratio to it; classification bands (neighbour/octave snap) do not move.
+Until 2026-11-11 the tolerance was set in commas and meant the in-tune band;
+old takes are read with that value converted to cents.
 
 The **strictness preset** (shown as "rhythmic strictness") scales the timing
 bands only: **Relaxed** (×1.5), **Normal** (×1), **Demanding** (×0.7).

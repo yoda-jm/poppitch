@@ -286,7 +286,7 @@ export class PracticeController {
   private onLiveFrames(m: PitchOut): void {
     const lat = this.latencySeconds;
     const st = getSettings();
-    const tol = thresholdsFor(st.strictness, st.pitchToleranceCommas).sustainInTuneCents;
+    const tol = thresholdsFor(st.strictness, st.pitchToleranceCents).sustainAcceptableCents;
     const a4 = this.song.manifest.tuningA4Hz;
     const now = this.displayNow();
     for (const f of m.frames) {
@@ -508,7 +508,7 @@ export class PracticeController {
       phrases: this.song.timeline.phrases,
       thresholds: thresholdsFor(
         getSettings().strictness as Strictness,
-        getSettings().pitchToleranceCommas,
+        getSettings().pitchToleranceCents,
       ),
       tuningA4Hz: this.song.manifest.tuningA4Hz,
       noiseFloorDb: this.profile?.input?.noiseFloorDb ?? null,

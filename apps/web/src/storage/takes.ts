@@ -1,4 +1,5 @@
 /** Local takes (I08). */
+import { COMMA_CENTS } from "@poppitch/core";
 import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
 import type { SegmentAnalysis, Trace } from "../workers/protocol";
 import { db, requestPersistence, STORE_TAKES } from "./db";
@@ -17,6 +18,9 @@ export interface TakeRecord {
   range: { from: number; to: number; label: string };
   strictness: string;
   /** Pitch tolerance used (commas); absent on takes recorded before the setting existed. */
+  /** Tolerance in cents ("acceptable" limit) used for this take. */
+  pitchToleranceCents?: number;
+  /** Older takes: tolerance in commas (in-tune band). */
   pitchToleranceCommas?: number;
   calibrated: boolean;
   latencyMs: number;
@@ -30,6 +34,17 @@ export interface TakeRecord {
     contextRate: number;
     segments: { id: number; p0: number; c0: number }[];
   } | null;
+}
+
+/** Tolerance of a take in cents, whatever version saved it (old takes: commas). */
+export function takeToleranceCents(take: {
+  pitchToleranceCents?: number;
+  pitchToleranceCommas?: number;
+}): number | undefined {
+  if (take.pitchToleranceCents !== undefined) return take.pitchToleranceCents;
+  return take.pitchToleranceCommas !== undefined
+    ? take.pitchToleranceCommas * COMMA_CENTS
+    : undefined;
 }
 
 export function newTakeId(): string {

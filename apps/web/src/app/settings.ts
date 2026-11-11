@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { DEFAULT_PITCH_TOLERANCE_COMMAS, type Strictness } from "@poppitch/core";
+import { DEFAULT_PITCH_TOLERANCE_CENTS, type Strictness } from "@poppitch/core";
 
 /** Per-device preferences (small, non-critical: localStorage, wrapped in try/catch). */
 export interface Settings {
   strictness: Strictness;
-  /** In-tune band, ± this many commas (04 §7). */
-  pitchToleranceCommas: number;
+  /** "Acceptable" limit of a held note, ± cents (04 §7); in tune is half of it. */
+  pitchToleranceCents: number;
   keepTakeAudio: boolean;
   inputDeviceId: string | null;
   showCents: boolean;
@@ -31,7 +31,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   strictness: "normal",
-  pitchToleranceCommas: DEFAULT_PITCH_TOLERANCE_COMMAS,
+  pitchToleranceCents: DEFAULT_PITCH_TOLERANCE_CENTS,
   keepTakeAudio: false,
   inputDeviceId: null,
   showCents: false,
@@ -59,7 +59,13 @@ const listeners = new Set<() => void>();
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+    if (raw) {
+      // Tolerance used to be in commas with another meaning: the cents default replaces it.
+      const { pitchToleranceCommas: _old, ...rest } = JSON.parse(raw) as Partial<Settings> & {
+        pitchToleranceCommas?: number;
+      };
+      return { ...DEFAULTS, ...rest };
+    }
   } catch {
     // storage unavailable
   }

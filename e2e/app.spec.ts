@@ -41,16 +41,21 @@ test.describe("with settings", () => {
     await expect(page.getByText(/Hz$/)).toBeVisible();
   });
 
-  test("settings: pitch tolerance in commas, default ±1, persisted", async ({ page }) => {
+  test("settings: pitch tolerance in cents, default ±30, bands shown, persisted", async ({
+    page,
+  }) => {
     await page.goto("/#/settings");
     const slider = page.getByRole("slider", { name: /Justesse tolérée/ });
-    await expect(slider).toHaveValue("1");
-    await expect(page.getByText("± 1 comma (≈ 22 cents)")).toBeVisible();
-    await slider.fill("1.5");
-    await expect(page.getByText("± 1,5 commas (≈ 33 cents)")).toBeVisible();
+    await expect(slider).toHaveValue("30");
+    await expect(page.getByText("± 30 cents")).toBeVisible();
+    await expect(
+      page.getByText(/juste ≤ 15 ¢ · acceptable ≤ 30 ¢ · à corriger ≤ 50 ¢/),
+    ).toBeVisible();
+    await slider.fill("20");
+    await expect(page.getByText("± 20 cents")).toBeVisible();
     await page.screenshot({ path: "test-results/settings-tolerance.png", fullPage: true });
     await page.reload();
-    await expect(page.getByRole("slider", { name: /Justesse tolérée/ })).toHaveValue("1.5");
+    await expect(page.getByRole("slider", { name: /Justesse tolérée/ })).toHaveValue("20");
   });
 
   test("settings: delete all data", async ({ page }) => {

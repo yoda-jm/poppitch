@@ -114,7 +114,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     [],
   );
-  const thresholds = thresholdsFor(settings.strictness, settings.pitchToleranceCommas);
+  const thresholds = thresholdsFor(settings.strictness, settings.pitchToleranceCents);
 
   useEffect(() => {
     ctrl.applyVolumes();
@@ -148,7 +148,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       partLabel: part.label,
       range: { from: range.from, to: range.to, label },
       strictness: getSettings().strictness,
-      pitchToleranceCommas: getSettings().pitchToleranceCommas,
+      pitchToleranceCents: getSettings().pitchToleranceCents,
       calibrated: snap.calibrated,
       latencyMs: snap.latencyMs,
       profileId: null,
@@ -236,7 +236,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       marks: song.timeline.marks,
       tempoMap: song.manifest.tempoMap,
       trace: reviewing ? reviewTrace : ctrl.live,
-      toleranceCents: thresholds.sustainInTuneCents,
+      toleranceCents: thresholds.sustainAcceptableCents,
       timeScale: reviewing ? (seg?.rate ?? 1) : ctrl.player.rate,
       loop:
         loop || fromOcc > 0 || toOcc < measures.length - 1 ? { a: range.from, b: range.to } : null,
@@ -256,7 +256,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     ctrl,
     song,
     measures,
-    thresholds.sustainInTuneCents,
+    thresholds.sustainAcceptableCents,
     loop,
     fromOcc,
     toOcc,

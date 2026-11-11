@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  COMMA_CENTS,
   DEFAULT_THRESHOLDS,
   thresholdsFor,
   HarmonicDetector,
@@ -93,7 +92,11 @@ describe("sustain intonation (A3 = 220 Hz)", () => {
       expect(n.sustainMedianCents!).toBeCloseTo(offset, -0.5);
       expect(Math.abs(n.sustainMedianCents! - offset)).toBeLessThan(3);
       if (offset === 0) expect(n.status).toBe("ok");
-      if (offset === 25) expect(n.reasons).toContain("sustainSharp");
+      // Bands: ≤15 in tune, ≤30 acceptable (still OK), ≤50 to fix, beyond off.
+      if (offset === 25) {
+        expect(n.reasons).toContain("sustainSharpSlight");
+        expect(n.status).toBe("ok");
+      }
       if (offset === 100) expect(n.reasons).toContain("neighbour");
     });
   }
@@ -322,18 +325,37 @@ describe("continuous singing without pauses", () => {
   });
 });
 
-describe("thresholdsFor (pitch tolerance in commas)", () => {
-  it("sets the in-tune band in commas and keeps the pitch bands' ratios", () => {
-    const th = thresholdsFor("normal", 1);
-    expect(th.sustainInTuneCents).toBeCloseTo(COMMA_CENTS, 6);
-    const r = COMMA_CENTS / DEFAULT_THRESHOLDS.sustainInTuneCents;
+describe("held-note bands (juste / acceptable / à corriger / faux)", () => {
+  it("each note lands in its band and the summary counts them", () => {
+    const offsets = [5, 22, 40, 70];
+    const notes = offsets.map((_, i) => note(`n${i}`, 0.5 + i * 1.5, 1.6 + i * 1.5, [57]));
+    const segs = offsets.map((o, i) => ({
+      start: 0.5 + i * 1.5,
+      end: 1.6 + i * 1.5,
+      midi: steady(57 + o / 100),
+    }));
+    const r = run(notes, segs);
+    expect(r.summary.bands).toEqual({ inTune: 1, acceptable: 1, toFix: 1, off: 1 });
+    expect(get(r, "n0").status).toBe("ok");
+    expect(get(r, "n1").status).toBe("ok");
+    expect(get(r, "n2").status).toBe("note");
+    expect(get(r, "n3").status).toBe("toWork");
+  });
+});
+
+describe("thresholdsFor (pitch tolerance in cents)", () => {
+  it("sets the acceptable band in cents and keeps the pitch bands' ratios", () => {
+    const th = thresholdsFor("normal", 20);
+    expect(th.sustainAcceptableCents).toBeCloseTo(20, 6);
+    const r = 20 / DEFAULT_THRESHOLDS.sustainAcceptableCents;
+    expect(th.sustainInTuneCents).toBeCloseTo(DEFAULT_THRESHOLDS.sustainInTuneCents * r, 6);
     expect(th.sustainClearCents).toBeCloseTo(DEFAULT_THRESHOLDS.sustainClearCents * r, 6);
     expect(th.attackOnTargetCents).toBeCloseTo(DEFAULT_THRESHOLDS.attackOnTargetCents * r, 6);
     expect(th.neighbourSnapCents).toBe(DEFAULT_THRESHOLDS.neighbourSnapCents);
   });
   it("lets the preset scale timing only when a tolerance is given", () => {
-    const th = thresholdsFor("relaxed", 2);
-    expect(th.sustainInTuneCents).toBeCloseTo(2 * COMMA_CENTS, 6);
+    const th = thresholdsFor("relaxed", 45);
+    expect(th.sustainAcceptableCents).toBeCloseTo(45, 6);
     expect(th.onsetInTimeMs).toBeCloseTo(DEFAULT_THRESHOLDS.onsetInTimeMs * 1.5, 6);
   });
   it("keeps the legacy behaviour without a tolerance (old takes)", () => {

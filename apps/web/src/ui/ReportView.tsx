@@ -138,6 +138,18 @@ export function ReportView({
         ) : (
           <p className="muted">{t("report.notEnough")}</p>
         )}
+        {s.bands && s.bands.inTune + s.bands.acceptable + s.bands.toFix + s.bands.off > 0 && (
+          <>
+            <p className="bands">{t("report.bands", s.bands)}</p>
+            <p className="small muted">
+              {t("report.bandsHelp", {
+                inTune: Math.round(report.thresholds.sustainInTuneCents),
+                acceptable: Math.round(report.thresholds.sustainAcceptableCents),
+                toFix: Math.round(report.thresholds.sustainClearCents),
+              })}
+            </p>
+          </>
+        )}
         <p className="counts">
           {t("report.counts", {
             ok: s.ok,

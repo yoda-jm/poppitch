@@ -11,6 +11,7 @@ import {
   download,
   exportTakes,
   sendTakes,
+  takeToleranceCents,
   expandAudio,
   getTake,
   importTakes,
@@ -251,8 +252,8 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       marks: timeline.marks,
       tempoMap,
       trace,
-      toleranceCents: thresholdsFor(take.strictness as Strictness, take.pitchToleranceCommas)
-        .sustainInTuneCents,
+      toleranceCents: thresholdsFor(take.strictness as Strictness, takeToleranceCents(take))
+        .sustainAcceptableCents,
       loop: { a: take.range.from, b: take.range.to },
       lit: new Map(),
       markers: new Map(
@@ -298,8 +299,8 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       <p className="muted small">
         {new Date(take.createdAt).toLocaleString("fr-FR")} ·{" "}
         {t("takes.measures", { r: take.range.label })} · {t(`settings.${take.strictness}`)}
-        {take.pitchToleranceCommas !== undefined &&
-          ` · ${toleranceLabel(take.pitchToleranceCommas)}`}
+        {takeToleranceCents(take) !== undefined &&
+          ` · ${toleranceLabel(takeToleranceCents(take)!)}`}
       </p>
       {changed && <p className="banner">{t("takes.scoreChanged")}</p>}
       <div className="highway-wrap review">
@@ -402,8 +403,8 @@ export function CompareScreen({ a, b }: { a: string; b: string }) {
       tempoMap,
       trace: traceB,
       traceB: traceA,
-      toleranceCents: thresholdsFor(ta.strictness as Strictness, ta.pitchToleranceCommas)
-        .sustainInTuneCents,
+      toleranceCents: thresholdsFor(ta.strictness as Strictness, takeToleranceCents(ta))
+        .sustainAcceptableCents,
       loop: null,
       lit: new Map(),
       showTargets: true,

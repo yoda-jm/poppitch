@@ -34,6 +34,8 @@ export type Reason =
   | "attackAbove"
   | "notSettled"
   | "slowSettle"
+  | "sustainFlatSlight"
+  | "sustainSharpSlight"
   | "sustainFlat"
   | "sustainSharp"
   | "sustainFlatClear"
@@ -121,6 +123,11 @@ export interface TakeSummary {
   noiseFloorDb: number;
   voicedShare: number;
   calibrated: boolean;
+  /**
+   * Held-note pitch bands over evaluable notes (in tune / acceptable / to fix / off). Notes
+   * sung on a neighbouring note count as off. Absent in takes analysed before 2026-11-11.
+   */
+  bands?: { inTune: number; acceptable: number; toFix: number; off: number };
 }
 
 export interface TakeReport {
@@ -391,12 +398,17 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     }
 
     if (short) {
-      // Presence and mean pitch only.
-      r.sustainMedianCents = noteMedian;
-      const a = Math.abs(noteMedian);
+      // Presence and pitch only, from the central half of the written note: in fast passages
+      // the edges are the legato transitions from and to the neighbouring notes.
+      const mid = idx.filter(
+        (i) => frames[i]!.t >= s + 0.25 * dur && frames[i]!.t <= e - 0.25 * dur,
+      );
+      const shortMedian = mid.length >= 3 ? median(mid.map(cents)) : noteMedian;
+      r.sustainMedianCents = shortMedian;
+      const a = Math.abs(shortMedian);
       finishStatus(r, th, coverage, meanConfidence, clippedShare, input.calibrated, {
         sustainSeverity:
-          a <= th.sustainInTuneCents * 1.5 ? 0 : a <= th.sustainClearCents * 1.5 ? 1 : 2,
+          a <= th.sustainAcceptableCents * 1.5 ? 0 : a <= th.sustainClearCents * 1.5 ? 1 : 2,
         settleSeverity: 0,
       });
       results.push(r);
@@ -414,8 +426,6 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
         r.attackCents = a;
         r.attackDirection =
           Math.abs(a) <= th.attackOnTargetCents ? "on" : a < 0 ? "below" : "above";
-        if (r.attackDirection === "below") r.reasons.push("attackBelow");
-        if (r.attackDirection === "above") r.reasons.push("attackAbove");
       }
     }
 
@@ -446,6 +456,7 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
 
     // --- Convergence ---
     let convT: number | null = null;
+    let settleOkS = th.convergenceOkS;
     if (!gliss) {
       const tol = th.convergenceToleranceCents;
       for (let a = 0; a < idx.length; a++) {
@@ -470,8 +481,24 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
       }
       r.converged = convT !== null;
       r.convergenceMs = convT !== null ? (convT - tOn) * 1000 : null;
+      // Legato from a different previous note, arriving from its side: the slide itself takes
+      // time (portamento), ~30 ms more per semitone of interval.
+      let okS = th.convergenceOkS;
+      if (legato && prevDiffers && prev && r.attackCents !== null) {
+        const interval =
+          target -
+          prev.pitches.reduce((a, p) => (Math.abs(p - target) < Math.abs(a - target) ? p : a));
+        if (interval !== 0 && Math.sign(interval) === -Math.sign(r.attackCents))
+          okS += th.legatoSlideSPerSemitone * Math.abs(interval);
+      }
+      settleOkS = okS;
       if (convT === null) r.reasons.push("notSettled");
-      else if (r.convergenceMs! > th.convergenceOkS * 1000) r.reasons.push("slowSettle");
+      else if (r.convergenceMs! > okS * 1000) r.reasons.push("slowSettle");
+      // An attack off the note is only a finding when it lingers: a scoop or a legato
+      // transition from the previous note, corrected within the allowance, is normal singing.
+      const lingers = convT === null || r.convergenceMs! > okS * 1000;
+      if (lingers && r.attackDirection === "below") r.reasons.push("attackBelow");
+      if (lingers && r.attackDirection === "above") r.reasons.push("attackAbove");
     }
 
     // --- Sustain ---
@@ -480,14 +507,18 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     if (sus.length < 3) sus = idx.filter((i) => frames[i]!.t >= tOn + Math.min(0.05, dur / 3));
     if (sus.length < 3) sus = idx;
     const susCents = sus.map(cents);
-    const susMed = median(susCents);
+    // With vibrato, the perceived pitch is the centre of each cycle (cycle mean), not the median
+    // of raw frames, which leans towards where an asymmetric vibrato dwells.
+    const susMed = r.vibrato ? median(sus.map(smooth)) : median(susCents);
     r.sustainMedianCents = susMed;
     r.sustainSpreadCents = r.vibrato ? robustSpread(sus.map(smooth)) : robustSpread(susCents);
     const aS = Math.abs(susMed);
     if (aS > th.sustainClearCents)
       r.reasons.push(susMed < 0 ? "sustainFlatClear" : "sustainSharpClear");
-    else if (aS > th.sustainInTuneCents)
+    else if (aS > th.sustainAcceptableCents)
       r.reasons.push(susMed < 0 ? "sustainFlat" : "sustainSharp");
+    else if (aS > th.sustainInTuneCents)
+      r.reasons.push(susMed < 0 ? "sustainFlatSlight" : "sustainSharpSlight");
     if (!r.vibrato && r.sustainSpreadCents > 35) r.reasons.push("unstable");
 
     // --- Drift ---
@@ -530,18 +561,25 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
       else if (Math.abs(d) > th.onsetInTimeMs) r.reasons.push(d < 0 ? "early" : "late");
     }
 
+    // Held steadily off the target: the sustain band says how far; "not settled" is kept for
+    // notes that keep moving (otherwise a steady +40 cent note would be penalised twice).
+    const steadyOff =
+      r.converged === false &&
+      r.sustainSpreadCents !== null &&
+      r.sustainSpreadCents <= th.convergenceToleranceCents;
+    if (steadyOff) r.reasons = r.reasons.filter((x) => x !== "notSettled");
     const settleSeverity =
-      gliss || r.converged === null
+      gliss || r.converged === null || steadyOff
         ? 0
         : !r.converged
           ? 2
-          : r.convergenceMs! > th.convergenceOkS * 2500
+          : r.convergenceMs! > settleOkS * 2500
             ? 2
-            : r.convergenceMs! > th.convergenceOkS * 1000 && r.attackDirection !== "on"
+            : r.convergenceMs! > settleOkS * 1000 && r.attackDirection !== "on"
               ? 1
               : 0;
     finishStatus(r, th, coverage, meanConfidence, clippedShare, input.calibrated, {
-      sustainSeverity: aS <= th.sustainInTuneCents ? 0 : aS <= th.sustainClearCents ? 1 : 2,
+      sustainSeverity: aS <= th.sustainAcceptableCents ? 0 : aS <= th.sustainClearCents ? 1 : 2,
       settleSeverity,
     });
     results.push(r);
@@ -628,7 +666,17 @@ export function analyzeTake(input: AnalysisInput): TakeReport {
     noiseFloorDb: noise,
     voicedShare,
     calibrated: input.calibrated,
+    bands: { inTune: 0, acceptable: 0, toFix: 0, off: 0 },
   };
+  for (const x of ev) {
+    if (x.sustainMedianCents === null) continue;
+    const a = Math.abs(x.sustainMedianCents);
+    const b = summary.bands!;
+    if (x.neighbourSemitones !== null || a > th.sustainClearCents) b.off++;
+    else if (a > th.sustainAcceptableCents) b.toFix++;
+    else if (a > th.sustainInTuneCents) b.acceptable++;
+    else b.inTune++;
+  }
   return { notes: results, phrases, extras, summary, thresholds: th, hopSeconds: hop };
 }
 

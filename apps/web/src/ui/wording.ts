@@ -1,5 +1,5 @@
 /** Supportive per-note sentences (specs/04-diagnostics.md §6). Values rounded to 5 cents / 10 ms. */
-import { COMMA_CENTS, type NoteResult } from "@poppitch/core";
+import type { NoteResult } from "@poppitch/core";
 import { approx, t } from "../i18n/i18n";
 
 export function noteSentences(r: NoteResult, calibrated: boolean): string[] {
@@ -13,7 +13,23 @@ export function noteSentences(r: NoteResult, calibrated: boolean): string[] {
   if (r.status === "uncertain" && !out.length) out.push(t("w.uncertain"));
   if (r.octave !== null) out.push(t(r.octave > 0 ? "w.octaveAbove" : "w.octaveBelow"));
   if (r.divisiLine) out.push(t(r.divisiLine === "upper" ? "w.divisiUpper" : "w.divisiLower"));
-  if (r.attackDirection && r.attackCents !== null && r.attackDirection !== "on") {
+  const attackFinding = r.reasons.includes("attackBelow") || r.reasons.includes("attackAbove");
+  if (
+    r.attackDirection &&
+    r.attackDirection !== "on" &&
+    r.attackCents !== null &&
+    !attackFinding &&
+    r.converged &&
+    r.convergenceMs !== null
+  ) {
+    // Corrected within the allowance: a scoop, or (large offsets) a slide from the previous note.
+    const dir = t(r.attackDirection === "below" ? "w.below" : "w.above");
+    out.push(
+      Math.abs(r.attackCents) > 100
+        ? t("w.legatoSlide", { ms: ms(r.convergenceMs) })
+        : t("w.scoop", { cents: c(r.attackCents), dir, ms: ms(r.convergenceMs) }),
+    );
+  } else if (r.attackDirection && r.attackCents !== null && r.attackDirection !== "on") {
     const dir = t(r.attackDirection === "below" ? "w.below" : "w.above");
     if (r.converged && r.convergenceMs !== null) {
       out.push(t("w.attackConverged", { cents: c(r.attackCents), dir, ms: ms(r.convergenceMs) }));
@@ -40,6 +56,11 @@ export function noteSentences(r: NoteResult, calibrated: boolean): string[] {
       out.push(t(v < 0 ? "w.sustainFlatClear" : "w.sustainSharpClear", { cents: c(v) }));
     } else if (r.reasons.includes("sustainFlat") || r.reasons.includes("sustainSharp")) {
       out.push(t(v < 0 ? "w.sustainFlat" : "w.sustainSharp", { cents: c(v) }));
+    } else if (
+      r.reasons.includes("sustainFlatSlight") ||
+      r.reasons.includes("sustainSharpSlight")
+    ) {
+      out.push(t(v < 0 ? "w.sustainFlatSlight" : "w.sustainSharpSlight", { cents: c(v) }));
     } else {
       out.push(t("w.sustainInTune"));
     }
@@ -77,10 +98,15 @@ export function statusLabel(s: NoteResult["status"]): string {
 }
 
 /** "± 1 comma (≈ 22 cents)" — pitch tolerance as shown in settings and takes (04 §7). */
-export function toleranceLabel(commas: number): string {
-  const n = commas.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-  return t(commas > 1 ? "settings.commas" : "settings.comma", {
-    n,
-    cents: Math.round(commas * COMMA_CENTS),
+export function toleranceLabel(cents: number): string {
+  return t("settings.toleranceCents", { cents: Math.round(cents) });
+}
+
+/** The four held-note bands for a tolerance, rounded for display. */
+export function bandsLabel(acceptableCents: number): string {
+  return t("settings.bands", {
+    inTune: Math.round(acceptableCents / 2),
+    acceptable: Math.round(acceptableCents),
+    toFix: Math.round((acceptableCents * 5) / 3),
   });
 }

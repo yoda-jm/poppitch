@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * npm run publish:server -- [--dry-run] [--rollback] [--prune] [--no-build]
+ * npm run publish:server -- [--dry-run] [--rollback] [--prune] [--no-build] [--no-image]
  *
  * Layout under POPPITCH_DEPLOY_PATH (on POPPITCH_DEPLOY_HOST via SSH, or locally if the host is empty):
  *   releases/<timestamp>/   app builds (last 5 kept)
@@ -8,6 +8,9 @@
  *   arrangements/           generated packages (never deleted unless --prune)
  *   image/                  Dockerfile + nginx config (for docker compose build)
  *   docker-compose.yml
+ *
+ * --no-image: only publish the release and the packages (the platform builds the image itself,
+ * e.g. `npm run deploy:vibe`).
  */
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -62,8 +65,10 @@ async function main(): Promise<number> {
     throw new Error(`No index.json in ${arrangements}`);
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "");
   const release = join(base, "releases", stamp);
+  const withImage = !args.has("--no-image");
   await sh(
-    `mkdir -p ${q(join(base, "releases"))} ${q(join(base, "arrangements"))} ${q(join(base, "image"))}`,
+    `mkdir -p ${q(join(base, "releases"))} ${q(join(base, "arrangements"))}` +
+      (withImage ? ` ${q(join(base, "image"))}` : ""),
   );
   const rsync = async (src: string, dst: string, extra: string[]) => {
     const a = [
@@ -91,14 +96,12 @@ async function main(): Promise<number> {
     "--exclude=import-report.json",
     ...(args.has("--prune") ? ["--delete"] : []),
   ]);
-  await rsync(join(ROOT, "deploy") + "/", join(base, "image") + "/", [
-    "--exclude=docker-compose.yml",
-  ]);
-  await rsync(join(ROOT, "deploy/docker-compose.yml"), join(base, "docker-compose.yml"), []);
-  // The Dockerfile copies from deploy/…: give the build context that layout.
-  await sh(
-    `mkdir -p ${q(join(base, "image/deploy"))} && cp ${q(join(base, "image"))}/*.conf ${q(join(base, "image"))}/entrypoint.sh ${q(join(base, "image/deploy"))}/`,
-  );
+  if (withImage) {
+    await rsync(join(ROOT, "deploy") + "/", join(base, "image") + "/", [
+      "--exclude=docker-compose.yml",
+    ]);
+    await rsync(join(ROOT, "deploy/docker-compose.yml"), join(base, "docker-compose.yml"), []);
+  }
   await sh(
     `ln -sfn ${q(join("releases", stamp))} ${q(join(base, "current.tmp"))} && mv -T ${q(join(base, "current.tmp"))} ${q(join(base, "current"))}`,
   );

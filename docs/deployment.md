@@ -51,3 +51,27 @@ symlink change; nginx serves it immediately).
 - Long cache for hashed assets and versioned packages, `no-cache` for `index.json` and the app
   shell.
 - `import-report.json` and failed imports are never served.
+
+## Manifest app platform (`npm run deploy:vibe`)
+
+For a host where a privileged timer turns `<root>/workspace/<folder>/.deploy.json` into a
+container behind a TLS reverse proxy, and mounts `<root>/appdata/<name>` at the manifest's
+`data` path. One command registers, publishes and verifies; it is idempotent.
+
+1. In `.env`: `POPPITCH_VIBE_HOST` (ssh target), `POPPITCH_VIBE_ROOT` (platform folder),
+   `POPPITCH_VIBE_DOMAIN` (apps domain), optionally `POPPITCH_VIBE_NAME` (default `poppitch`)
+   and `POPPITCH_BASIC_AUTH_USER` / `POPPITCH_BASIC_AUTH_PASSWORD`. Without a password and
+   without an existing one on the server, the script generates one and appends it to `.env`.
+2. `npm run deploy:vibe` — then, on the server:
+   - `appdata/<name>/` gets `.htpasswd`, `releases/`, `current`, `arrangements/` (same layout as
+     above; the container reads them at `/srv/poppitch`);
+   - `workspace/<name>/` gets the image context (flat `Dockerfile`, nginx config) and the
+     manifest `{"type":"dockerfile","port":80,"public":true,"data":"/srv/poppitch"}`;
+   - the platform publisher runs immediately; the app is at `https://<name>.<domain>`.
+3. Updates: `npm run deploy:vibe` again (`--no-build` for songs only, `--prune` to delete songs
+   removed locally). Rollback: `npm run deploy:vibe -- --rollback`.
+
+The container takes its basic-auth file from `/srv/poppitch/.htpasswd` when no auth env vars are
+given (the platform passes none). nginx reads it on each request: a new password applies at the
+next deploy without a restart. Removing `workspace/<name>/.deploy.json` unpublishes the app; the
+data store is kept.

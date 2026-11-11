@@ -18,7 +18,7 @@ increments.
 | Increment | Visible outcome | Status |
 |---|---|---|
 | [I01 — Foundation](increments/I01-foundation.md) | Project builds, tests, runs over HTTPS on the LAN | In progress |
-| [I02 — Score import](increments/I02-score-import.md) | `.mscz` → validated timeline (notes, lyrics, measures) | In progress |
+| [I02 — Score import](increments/I02-score-import.md) | `.mscz` → validated timeline (notes, lyrics, measures) | Done |
 | [I03 — Audio rendering](increments/I03-audio-rendering.md) | Synchronized piano tracks "my part" / "the others" | In progress |
 | [I04 — Library and player](increments/I04-library-player.md) | Pick song + part, listen with scrolling notes and lyrics | In progress |
 | [I05 — Mic and live pitch](increments/I05-mic-live-pitch.md) | Live trace of your voice over the target notes | In progress |

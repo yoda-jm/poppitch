@@ -99,7 +99,8 @@ export async function importScore(
       (await ownerOf(cfg, b.id)) !== null &&
       (await ownerOf(cfg, b.id)) !== fileKey
     ) {
-      b.id = fileKey;
+      const takenId = b.id;
+      b.id = fileKey === takenId ? `${fileKey}-${sha256(sourceBytes).slice(0, 6)}` : fileKey;
       b.title = cleanFileTitle(fileBase);
       report.warnings.push(
         "Another score has the same title: id and title taken from the file name",

@@ -4,7 +4,9 @@
  */
 import type { Note } from "@poppitch/schema";
 import {
+  CENTRE_WINDOW_S,
   contextTimeAt,
+  segmentRate,
   hzToMidi,
   rangeForPart,
   thresholdsFor,
@@ -18,7 +20,13 @@ import {
   outputLatencyEstimate,
   resumeAudio,
 } from "../../audio/context";
-import type { LoadedSong } from "../../audio/loader";
+import {
+  availableRates,
+  bytesForRates,
+  ensureRates,
+  tracksAt,
+  type LoadedSong,
+} from "../../audio/loader";
 import { MicCapture, MicError, Recorder } from "../../audio/mic";
 import { Player } from "../../audio/player";
 import {
@@ -51,7 +59,21 @@ export interface Snapshot {
   latencySource: "measured" | "estimated";
   ownGuideWarning: boolean;
   recordingSeconds: number;
+  /** Download of slowed tracks in progress. */
+  loadingRates: { loaded: number; total: number } | null;
+  /** Speed of the pass being played (1 when stopped). */
+  rate: number;
   version: number;
+}
+
+/**
+ * Speeds of successive loop passes: the chosen speed, then each faster available speed up
+ * to 100 %, then 100 % (progressive loop). Without progression: the chosen speed throughout.
+ */
+export function passRates(available: readonly number[], start: number, progressive: boolean) {
+  const s = available.includes(start) ? start : 1;
+  if (!progressive) return [s];
+  return [...available].filter((r) => r >= s).sort((a, b) => a - b);
 }
 
 const LIVE_KEEP_SECONDS = 40;
@@ -95,7 +117,7 @@ export class PracticeController {
     this.ctx = getAudioContext();
     this.player = new Player(
       this.ctx,
-      { part: song.part, minus: song.minus },
+      (rate) => tracksAt(song, rate),
       song.manifest.beats,
       song.manifest.durationSeconds,
     );
@@ -116,19 +138,22 @@ export class PracticeController {
       latencySource: "estimated",
       ownGuideWarning: false,
       recordingSeconds: 0,
+      loadingRates: null,
+      rate: 1,
       version: 0,
     };
-    this.player.onSegment = () => {
+    this.player.onSegment = (seg) => {
       // Fresh trace for each play/loop iteration.
       this.live = [];
       this.lit.clear();
       this.litFrames.clear();
+      this.set({ rate: segmentRate(seg) });
     };
     this.player.onStop = (_p, reason) => {
       this.releaseWakeLock();
       this.stopReplay();
       if (this.snap.mode === "check") this.finishRecording();
-      this.set({ playing: false, mode: this.snap.mode === "check" ? "idle" : "idle" });
+      this.set({ playing: false, mode: "idle", rate: 1 });
       void reason;
     };
     this.applyVolumes();
@@ -276,7 +301,7 @@ export class PracticeController {
       if (this.player.playing && voiced && f.conf >= 0.5) {
         const n = this.noteAt(t);
         // Judge the perceived pitch (vibrato averaged out), as the report does.
-        const centre = centreAtEnd(this.live);
+        const centre = centreAtEnd(this.live, CENTRE_WINDOW_S * this.player.rate);
         if (n && !Number.isNaN(centre)) {
           let best = Infinity;
           for (const p of n.pitches) best = Math.min(best, Math.abs((centre - p) * 100));
@@ -319,6 +344,40 @@ export class PracticeController {
     return this.player.perfAt(heardContextTime(this.ctx)) - this.avOffsetSeconds;
   }
 
+  // ---- speed ----
+  get rates(): number[] {
+    return availableRates(this.song);
+  }
+
+  /** Speeds of successive passes for the current settings (see passRates). */
+  plannedRates(loop: boolean): number[] {
+    const s = getSettings();
+    return passRates(this.rates, s.playbackRate, loop && s.progressiveLoop);
+  }
+
+  /** Downloads the slowed tracks needed (progress in the snapshot). False on failure. */
+  async prepareRates(rates: readonly number[]): Promise<boolean> {
+    const total = bytesForRates(this.song, rates);
+    if (total === 0) {
+      await ensureRates(this.song, rates, () => undefined);
+      return true;
+    }
+    let loaded = 0;
+    this.set({ loadingRates: { loaded, total } });
+    try {
+      await ensureRates(this.song, rates, (n) => {
+        loaded += n;
+        this.set({ loadingRates: { loaded, total } });
+      });
+      return true;
+    } catch (e) {
+      this.set({ resultsError: e instanceof Error ? e.message : String(e) });
+      return false;
+    } finally {
+      this.set({ loadingRates: null });
+    }
+  }
+
   // ---- transport ----
   async play(
     mode: "listen" | "check",
@@ -326,6 +385,8 @@ export class PracticeController {
     loop: boolean,
   ): Promise<void> {
     await resumeAudio();
+    const rates = this.plannedRates(loop);
+    if (!(await this.prepareRates(rates))) return;
     if (mode === "check") {
       if (!(await this.openMic())) return;
       this.set({ results: null, resultsError: null });
@@ -352,12 +413,14 @@ export class PracticeController {
         this.lit.clear();
         this.litFrames.clear();
         this.recSegments.push(seg);
+        this.set({ rate: segmentRate(seg) });
       };
     } else {
-      this.player.onSegment = () => {
+      this.player.onSegment = (seg) => {
         this.live = [];
         this.lit.clear();
         this.litFrames.clear();
+        this.set({ rate: segmentRate(seg) });
       };
     }
     this.player.play({
@@ -365,6 +428,8 @@ export class PracticeController {
       countInBars: s.countInBars,
       loop: loop ? { a: range.from, b: range.to } : null,
       until: range.to,
+      rate: rates[0],
+      rateForPass: (k) => rates[Math.min(k, rates.length - 1)]!,
     });
     this.set({ playing: true });
     void this.acquireWakeLock();
@@ -471,26 +536,36 @@ export class PracticeController {
     });
   }
 
-  /** Replays a region with the recorded voice and the other parts (I06). */
-  async replay(from: number, to: number, withVoice = true): Promise<void> {
+  /**
+   * Replays a region with the recorded voice and the other parts (I06), at the speed the
+   * take was sung (pass `segmentId` to pick a loop pass; default: the last one covering it).
+   */
+  async replay(from: number, to: number, segmentId?: number, withVoice = true): Promise<void> {
     const take = this.lastTake;
     await resumeAudio();
     this.stopReplay();
+    const rs = take ? recordedSegment(take.segments, from, segmentId) : null;
+    const rate = rs ? segmentRate(rs) : 1;
+    // Keep the speeds of the current settings loaded too.
+    const keep = new Set([...this.plannedRates(true), rate]);
+    if (!(await this.prepareRates([...keep]))) return;
     this.set({ mode: "listen" });
     const s = getSettings();
     this.player.setVolumes(0, s.othersVolume, 0);
-    this.player.onSegment = () => {
+    this.player.onSegment = (seg) => {
       this.live = [];
+      this.set({ rate: segmentRate(seg) });
     };
     const seg = this.player.play({
       from: Math.max(0, from),
       countInBars: 0,
       loop: null,
       until: to,
+      rate,
     });
     this.set({ playing: true });
-    if (withVoice && take) {
-      const src = this.voiceSourceFor(take, seg);
+    if (withVoice && take && rs) {
+      const src = this.voiceSourceFor(take, seg, rs);
       if (src) this.replaySource = src;
     }
   }
@@ -498,20 +573,18 @@ export class PracticeController {
   private voiceSourceFor(
     take: NonNullable<PracticeController["lastTake"]>,
     seg: Segment,
+    rs: Segment,
   ): AudioBufferSourceNode | null {
-    // Which recorded segment covers seg.p0?
-    let rs = take.segments[0];
-    for (const x of take.segments) if (x.p0 <= seg.p0 + 1e-6) rs = x;
-    if (!rs) return null;
     const buf = this.ctx.createBuffer(1, take.pcm.length, take.sampleRate);
     buf.copyToChannel(take.pcm as Float32Array<ArrayBuffer>, 0);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     const g = this.ctx.createGain();
-    g.gain.value = 1.4;
+    g.gain.value = 1.4 * getSettings().replayVoiceVolume;
     src.connect(g);
     g.connect(this.ctx.destination);
     // Capture time of the voice sung against perf time p0: contextTimeAt(rs, p0) + latency.
+    // The replay runs at the same speed as the take, so the voice plays at its own speed.
     const cVoice = contextTimeAt(rs, seg.p0) + take.latency;
     const offset = cVoice - take.firstFrame / take.sampleRate;
     if (offset >= 0 && offset < buf.duration) src.start(seg.c0, offset);
@@ -556,4 +629,19 @@ export class PracticeController {
     if (this.recTimer !== null) window.clearInterval(this.recTimer);
     this.releaseWakeLock();
   }
+}
+
+/** Recorded segment to replay: by id, else the last one that started at or before `from`. */
+export function recordedSegment(
+  segments: readonly Segment[],
+  from: number,
+  segmentId?: number,
+): Segment | null {
+  if (segmentId !== undefined) {
+    const s = segments.find((x) => x.id === segmentId);
+    if (s) return s;
+  }
+  let rs: Segment | null = segments[0] ?? null;
+  for (const x of segments) if (x.p0 <= from + 1e-6) rs = x;
+  return rs;
 }

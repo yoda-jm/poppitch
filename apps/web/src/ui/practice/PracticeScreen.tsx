@@ -8,7 +8,7 @@ import type { HighwayState, NoteMarker } from "../../render/highway";
 import { compactAudio, newTakeId, saveTake } from "../../storage/takes";
 import { HighwayCanvas } from "../HighwayCanvas";
 import { ReportView } from "../ReportView";
-import { PracticeController, type Snapshot } from "./controller";
+import { PracticeController, passRates, type Snapshot } from "./controller";
 
 interface Props {
   songId: string;
@@ -205,7 +205,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
         attack: r.attackDirection,
         convergedAt:
           r.converged && r.onsetSeconds !== null && r.convergenceMs !== null
-            ? r.onsetSeconds + r.convergenceMs / 1000
+            ? r.onsetSeconds + (r.convergenceMs / 1000) * (seg.rate ?? 1)
             : null,
       });
     }
@@ -235,6 +235,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       measures,
       trace: reviewing ? reviewTrace : ctrl.live,
       toleranceCents: thresholds.sustainInTuneCents,
+      timeScale: reviewing ? (seg?.rate ?? 1) : ctrl.player.rate,
       loop:
         loop || fromOcc > 0 || toOcc < measures.length - 1 ? { a: range.from, b: range.to } : null,
       lit: reviewing ? new Map() : ctrl.lit,
@@ -264,6 +265,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     selectedNote,
     scrubNow,
     reducedMotion,
+    seg?.rate,
   ]);
 
   const onTapNote = (id: string | null) => {
@@ -280,6 +282,22 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     return x.pass > 1 ? t("practice.measurePass", { n: x.number, pass: x.pass }) : x.number;
   };
   const sections = measures.map((x, i) => ({ i, mark: x.rehearsalMark })).filter((x) => x.mark);
+  const rates = ctrl.rates;
+  const pct = (r: number) => t("practice.speedPct", { pct: num(r * 100) });
+  /** Select the measures covering [a, b] as the practice range, looped. */
+  const loopRange = (a: number, b: number) => {
+    const fi = Math.max(
+      0,
+      measures.findIndex((x) => x.endSeconds > a + 0.01),
+    );
+    let ti = fi;
+    while (ti + 1 < measures.length && measures[ti + 1]!.startSeconds < b - 0.01) ti++;
+    setFromOcc(fi);
+    setToOcc(ti);
+    setLoop(true);
+    setView("live");
+    ctrl.seek(measures[fi]!.startSeconds);
+  };
   const tempo =
     m.tempoMap.length === 1 ? `♩=${num(m.tempoMap[0]!.bpm)}` : t("practice.tempoChanges");
 
@@ -366,6 +384,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
             <>
               <button
                 className="btn big"
+                disabled={snap.loadingRates !== null}
                 onClick={() => {
                   setView("live");
                   void ctrl.play("listen", range, loop);
@@ -375,6 +394,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               </button>
               <button
                 className="btn big accent"
+                disabled={snap.loadingRates !== null}
                 onClick={() => {
                   setView("live");
                   void ctrl.play("check", range, loop);
@@ -383,6 +403,11 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
                 ● {t("practice.check")}
               </button>
             </>
+          )}
+          {snap.playing && snap.rate < 1 && (
+            <span className="chip selected" role="status">
+              {t("practice.passSpeed", { pct: num(snap.rate * 100) })}
+            </span>
           )}
           {snap.mode === "check" && snap.playing && (
             <>
@@ -492,6 +517,51 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
             ))}
           </div>
         )}
+        {rates.length > 1 && (
+          <div className="row wrap speed-row">
+            <span>{t("practice.speed")}</span>
+            <div className="segmented" role="radiogroup" aria-label={t("practice.speed")}>
+              {rates.map((r) => (
+                <button
+                  key={r}
+                  role="radio"
+                  aria-checked={settings.playbackRate === r}
+                  className={`chip${settings.playbackRate === r ? " selected" : ""}`}
+                  disabled={snap.playing}
+                  onClick={() => updateSettings({ playbackRate: r })}
+                >
+                  {pct(r)}
+                </button>
+              ))}
+            </div>
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={settings.progressiveLoop}
+                disabled={snap.playing}
+                onChange={(e) => updateSettings({ progressiveLoop: e.target.checked })}
+              />
+              {t("practice.progressive")}
+            </label>
+            {settings.progressiveLoop && (
+              <span className="small muted">
+                {loop
+                  ? t("practice.progressiveHelp", {
+                      list: passRates(rates, settings.playbackRate, true).map(pct).join(" → "),
+                    })
+                  : t("practice.loop") + " ?"}
+              </span>
+            )}
+          </div>
+        )}
+        {snap.loadingRates && (
+          <p className="small" role="status">
+            {t("practice.loadingSlow", {
+              a: num(snap.loadingRates.loaded / 1e6, 1),
+              b: num(snap.loadingRates.total / 1e6, 1),
+            })}
+          </p>
+        )}
         {showMix && <MixPanel />}
       </section>
 
@@ -525,19 +595,16 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               const n = song.timeline.notes.find((x) => x.id === id);
               if (n) setScrubNow(Math.max(0, n.startSeconds - 1));
             }}
-            onReplay={(a, b) => void ctrl.replay(a, b)}
-            onLoop={(a, b) => {
-              const fi = Math.max(
-                0,
-                measures.findIndex((x) => x.endSeconds > a + 0.01),
-              );
-              let ti = fi;
-              while (ti + 1 < measures.length && measures[ti + 1]!.startSeconds < b - 0.01) ti++;
-              setFromOcc(fi);
-              setToOcc(ti);
-              setLoop(true);
-              setView("live");
-              ctrl.seek(measures[fi]!.startSeconds);
+            onReplay={(a, b) => void ctrl.replay(a, b, seg.segmentId)}
+            onReplayAll={() => void ctrl.replay(seg.from, seg.to, seg.segmentId)}
+            rate={seg.rate ?? 1}
+            onLoop={loopRange}
+            onWork={(a, b, okShare) => {
+              // Start slow when most of it is off, a bit slow otherwise; speed up each pass.
+              const slowest = rates[rates.length - 1]!;
+              const start = okShare < 0.5 ? slowest : (rates.find((r) => r < 1) ?? 1);
+              updateSettings({ playbackRate: start, progressiveLoop: rates.length > 1 });
+              loopRange(a, b);
             }}
           />
           {seg.report.summary.calibrated ? null : (
@@ -553,7 +620,10 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
 
 function MixPanel() {
   const s = useSettings();
-  const slider = (key: "partVolume" | "othersVolume" | "metronomeVolume", label: string) => (
+  const slider = (
+    key: "partVolume" | "othersVolume" | "metronomeVolume" | "replayVoiceVolume",
+    label: string,
+  ) => (
     <label className="slider">
       {label}
       <input
@@ -570,6 +640,7 @@ function MixPanel() {
     <div className="mix card">
       {slider("partVolume", t("mix.myPart"))}
       {slider("othersVolume", t("mix.others"))}
+      {slider("replayVoiceVolume", t("mix.replayVoice"))}
       <label className="toggle">
         <input
           type="checkbox"

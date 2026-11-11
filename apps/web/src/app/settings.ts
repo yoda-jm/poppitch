@@ -21,6 +21,12 @@ export interface Settings {
   welcomed: boolean;
   storageNoticeSeen: boolean;
   timeZoom: number;
+  /** Chosen playback speed (1, or a slowed render's rate). */
+  playbackRate: number;
+  /** In a loop, speed up one step per pass until 100 %. */
+  progressiveLoop: boolean;
+  /** Own recorded voice level when replaying a take (with the other parts). */
+  replayVoiceVolume: number;
 }
 
 const DEFAULTS: Settings = {
@@ -41,6 +47,9 @@ const DEFAULTS: Settings = {
   welcomed: false,
   storageNoticeSeen: false,
   timeZoom: 1,
+  playbackRate: 1,
+  progressiveLoop: false,
+  replayVoiceVolume: 1,
 };
 
 const KEY = "poppitch.settings.v1";

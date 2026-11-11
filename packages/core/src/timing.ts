@@ -6,14 +6,23 @@ export interface Segment {
   p0: number;
   /** AudioContext time at which p0 is played. */
   c0: number;
+  /**
+   * Playback speed (performance seconds per context second): 1 = as written, 0.5 = half
+   * speed. Absent on segments recorded before slow-down existed (= 1).
+   */
+  rate?: number;
+}
+
+export function segmentRate(seg: Segment): number {
+  return seg.rate && seg.rate > 0 ? seg.rate : 1;
 }
 
 export function perfTimeAt(seg: Segment, contextTime: number): number {
-  return seg.p0 + (contextTime - seg.c0);
+  return seg.p0 + (contextTime - seg.c0) * segmentRate(seg);
 }
 
 export function contextTimeAt(seg: Segment, perfTime: number): number {
-  return seg.c0 + (perfTime - seg.p0);
+  return seg.c0 + (perfTime - seg.p0) / segmentRate(seg);
 }
 
 /** Performance time of a captured frame, compensated by the total latency (03 §3). */
@@ -22,7 +31,7 @@ export function voicePerfTime(
   frameContextTime: number,
   latencyTotalSeconds: number,
 ): number {
-  return seg.p0 + (frameContextTime - seg.c0) - latencyTotalSeconds;
+  return perfTimeAt(seg, frameContextTime - latencyTotalSeconds);
 }
 
 export interface BeatLike {

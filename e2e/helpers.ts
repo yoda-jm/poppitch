@@ -21,13 +21,14 @@ export function collectErrors(page: Page): string[] {
 }
 
 /** Runs a full Check take on the drone fixture and waits for the report. */
-export async function checkTake(page: Page): Promise<string[]> {
+export async function checkTake(page: Page, whilePlaying?: () => Promise<void>): Promise<string[]> {
   await page.goto("/#/practice/e2e-drone/alto");
   await page.getByRole("button", { name: "Voir ma voix" }).click();
   await page.getByText("micro actif").waitFor();
   const requests: string[] = [];
   page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
   await page.getByRole("button", { name: /Vérifier/ }).click();
+  if (whilePlaying) await whilePlaying();
   await page.getByRole("heading", { name: "Résumé" }).waitFor({ timeout: 90_000 });
   return requests;
 }

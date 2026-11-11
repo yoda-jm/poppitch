@@ -25,7 +25,7 @@ export default defineConfig({
   projects: [
     {
       name: "in-tune",
-      testMatch: /app\.spec\.ts|intune\.spec\.ts/,
+      testMatch: /app\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         channel: "chrome",

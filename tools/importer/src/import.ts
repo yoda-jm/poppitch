@@ -20,7 +20,7 @@ import { parseMidi } from "./midi";
 import { parseMpos } from "./mpos";
 import { exportScore } from "./mscore";
 import { parseMusicXml } from "./musicxml";
-import { fluidsynthVersion, renderSong, SAMPLE_RATE, type RenderOutput } from "./render";
+import { fluidsynthVersion, renderSong, SAMPLE_RATE, slowName, type RenderOutput } from "./render";
 
 export const IMPORTER_VERSION = "0.1.0";
 
@@ -141,7 +141,15 @@ export async function importScore(
         },
       };
       for (const id of singable.keys()) {
-        partAudio.set(id, { part: files.get(`part-${id}`)!, minus: files.get(`minus-${id}`)! });
+        partAudio.set(id, {
+          part: files.get(`part-${id}`)!,
+          minus: files.get(`minus-${id}`)!,
+          slow: r.slowRates.map((rate) => ({
+            rate,
+            part: files.get(slowName(rate, `part-${id}`))!,
+            minus: files.get(slowName(rate, `minus-${id}`))!,
+          })),
+        });
       }
     }
     report.status = report.errors.length ? "error" : report.warnings.length ? "warning" : "ok";

@@ -4,6 +4,7 @@ import {
   analyzeTake,
   hzToMidi,
   perfTimeAt,
+  segmentRate,
   type ObsFrame,
   type Segment,
 } from "@poppitch/core";
@@ -71,16 +72,47 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
     const phrases = req.phrases
       .map((p) => ({ id: p.id, noteIds: p.noteIds.filter((id) => ids.has(id)) }))
       .filter((p) => p.noteIds.length);
-    const report = analyzeTake({
-      frames,
-      notes,
+    // Slowed playback: analyse in the singer's real time (durations in real ms, vibrato in
+    // real Hz, thresholds unchanged), anchored at the segment start, then map positions back.
+    const rate = segmentRate(seg);
+    const real = (p: number) => from + (p - from) / rate;
+    const perf = (x: number) => from + (x - from) * rate;
+    const raw0 = analyzeTake({
+      frames: rate === 1 ? frames : frames.map((f) => ({ ...f, t: real(f.t) })),
+      notes:
+        rate === 1
+          ? notes
+          : notes.map((n) => ({
+              ...n,
+              startSeconds: real(n.startSeconds),
+              endSeconds: real(n.endSeconds),
+            })),
       phrases,
-      range: { fromSeconds: from, toSeconds: to },
+      range: { fromSeconds: from, toSeconds: real(to) },
       thresholds: req.thresholds,
       calibrated: req.calibrated,
       tuningA4Hz: req.tuningA4Hz,
       ...(req.noiseFloorDb !== null ? { noiseFloorDb: req.noiseFloorDb } : {}),
     });
+    const report =
+      rate === 1
+        ? raw0
+        : {
+            ...raw0,
+            notes: raw0.notes.map((r) => ({
+              ...r,
+              window: {
+                fromSeconds: perf(r.window.fromSeconds),
+                toSeconds: perf(r.window.toSeconds),
+              },
+              onsetSeconds: r.onsetSeconds === null ? null : perf(r.onsetSeconds),
+            })),
+            extras: raw0.extras.map((x) => ({
+              ...x,
+              fromSeconds: perf(x.fromSeconds),
+              toSeconds: perf(x.toSeconds),
+            })),
+          };
     const trace: Trace = {
       t: new Float32Array(frames.length),
       midi: new Float32Array(frames.length),
@@ -93,7 +125,7 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
       trace.conf[i] = f.confidence;
       trace.db[i] = f.rmsDb;
     });
-    results.push({ segmentId: seg.id, from, to, report, trace });
+    results.push({ segmentId: seg.id, from, to, rate, report, trace });
   });
   return results;
 }

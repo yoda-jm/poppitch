@@ -52,6 +52,11 @@ export interface HighwayState {
   /** Second trace for comparisons (drawn dashed). */
   traceB?: readonly TracePoint[];
   toleranceCents: number;
+  /**
+   * Performance seconds per real second for the traces (playback speed; 1 = as written):
+   * the perceived-pitch window stays one real vibrato cycle long.
+   */
+  timeScale?: number;
   loop: { a: number; b: number } | null;
   /** noteId -> fraction of the note sung within tolerance (0–1), live. */
   lit: ReadonlyMap<string, number>;
@@ -391,7 +396,7 @@ export class Highway {
 
     // Tip: current pitch, arrow and cents readout.
     const last = s.trace.length ? s.trace[s.trace.length - 1]! : null;
-    const tipMidi = last ? centreAtEnd(s.trace) : NaN;
+    const tipMidi = last ? centreAtEnd(s.trace, CENTRE_WINDOW_S * (s.timeScale ?? 1)) : NaN;
     if (last && !Number.isNaN(tipMidi) && s.now - last.t < 0.15) {
       // Tip of the perceived-pitch ribbon: no vibrato flicker on the arrow and readout.
       const y = yOf(tipMidi);
@@ -528,9 +533,10 @@ export class Highway {
     const tMax = dashed ? Infinity : s.now + (this.w * (1 - s.playheadX)) / s.pxPerSecond;
     const first = lowerBound(trace, tMin);
     // Centre (perceived) pitch needs half a window of context on each side.
-    const from = lowerBound(trace, tMin - CENTRE_WINDOW_S);
-    const to = Math.min(trace.length, lowerBound(trace, tMax + CENTRE_WINDOW_S));
-    const centre = centrePitches(trace, from, to);
+    const win = CENTRE_WINDOW_S * (s.timeScale ?? 1);
+    const from = lowerBound(trace, tMin - win);
+    const to = Math.min(trace.length, lowerBound(trace, tMax + win));
+    const centre = centrePitches(trace, from, to, win);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 

@@ -26,6 +26,7 @@ increments.
 | [I07 — Calibration and timing](increments/I07-calibration-timing.md) | Latency compensated, early/late verdicts | In progress |
 | [I08 — Takes and history](increments/I08-takes-history.md) | Saved takes, comparison, deletion, export | In progress |
 | [I09 — Private server](increments/I09-private-server.md) | App + songs served over HTTPS, restricted access | In progress |
+| [I10 — Slow practice](increments/I10-slow-practice.md) | 75 % / 50 % speeds, progressive loop, work on weak passages, replay my take in the mix | In progress |
 
 Build order: I01 → I09. I02/I03 and I04 may overlap once the package format
 (02) is frozen.

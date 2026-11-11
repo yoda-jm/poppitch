@@ -62,7 +62,7 @@ Decisions taken on 2026-11-11 unless noted otherwise.
 | D2 | **The `.mscz` is the single source.** The MuseScore CLI produces the MIDI (timing as played), the MPOS (measure order and times, repeats unrolled) and the MusicXML (lyrics, measure numbers, structure). | Sync is guaranteed by construction instead of assumed. Verified on 3 songs on 2026-11-10. |
 | D3 | **Audio rendered by the importer from that same MIDI**, every sung part as grand piano (FluidSynth + soundfont). Other timbres ("winds") later. | Exact note ↔ audio sync; a clear timbre for hearing pitch; variants are trivial to add. |
 | D4 | **Divisi: both notes are valid targets.** Intonation is measured against the nearest one, and the report states which line was sung (upper or lower). | Which line to sing depends on the section and the moment. |
-| D5 | **No slow-down or time-stretching in v1.** | The goal is checking learned songs at tempo. |
+| D5 | **No time-stretching.** Slowed practice speeds (75 %, 50 %) are rendered by the importer from the MIDI with scaled tempos (I10, added 2026-11-11). | Exact pitch and a natural piano; sync stays by construction. |
 | D6 | **Private server** hosting every song already generated. A download wait before practising a song is acceptable. Optimize later if needed. | Simplicity; no import in the browser. |
 | D7 | **All audio processing in the browser.** No voice or pitch trace is sent to the server. No analytics, no accounts. | Privacy; no application server. |
 | D8 | **Local git repo with no scores, audio or identifying info.** Paths and access in `.env`; sources in `tracks/`, outputs in `out/`, both ignored. Committed tests use synthetic scores and code-generated signals. | Copyright and privacy. |
@@ -79,7 +79,7 @@ Decisions taken on 2026-11-11 unless noted otherwise.
 |---|---|---|
 | MusicXML + arbitrary MP3, manual alignment editor | `.mscz` → MIDI + MPOS + MusicXML, audio rendered from the MIDI | Sync by construction (D2, D3). Alignment editor moves to the backlog. |
 | Hosting-platform discovery and integration first | Deferred | D1 |
-| Slow-down with pitch preservation | Removed from v1 | D5 |
+| Slow-down with pitch preservation | Fixed speeds rendered by the importer (I10), no time-stretching | D5 |
 | Acoustic chirp + cross-correlation calibration | Kept (I07): device round trip measured by holding an earpiece to the mic, plus a click-sync exercise for the singer's own offset and a by-ear adjustment | Separates device latency from human timing, which the original brief asked for. |
 | Library / Practice / Review / Progress / Settings | Songs · Practice (listen, check and report) · My takes · Settings | Long-term progress deferred; the report follows the take on the same screen. |
 | Multi-take overlays, trends | Two-take comparison (I08) | Enough for v1. |
@@ -102,7 +102,7 @@ singer with a wired headset on their phone can:
 - **A cappella mode**: sing with no accompaniment, only the starting pitch and
   count-in. It would need relative intonation (global drift tolerated) and
   free-tempo following (flexible alignment).
-- Slow-down and time-stretching.
+- Arbitrary speeds (time-stretching).
 - Real score display (SVG pages exported by MuseScore + a cursor synced via
   `.spos`).
 - Alignment editor for real recordings (demos, concerts).

@@ -53,6 +53,8 @@ export interface SegmentAnalysis {
   segmentId: number;
   from: number;
   to: number;
+  /** Playback speed of this pass; absent on takes recorded before slow-down (= 1). */
+  rate?: number;
   report: TakeReport;
   trace: Trace;
 }

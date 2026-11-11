@@ -48,7 +48,22 @@ export const PartSchema = z.object({
   range: z.object({ minMidi: midi, maxMidi: midi }).nullable(),
   hasLyrics: z.boolean(),
   hasDivisi: z.boolean(),
-  audio: z.object({ part: AudioFileSchema, minus: AudioFileSchema }).nullable(),
+  audio: z
+    .object({
+      part: AudioFileSchema,
+      minus: AudioFileSchema,
+      /** Slowed-down renders (audio time = performance time / rate). Optional: older packages. */
+      slow: z
+        .array(
+          z.object({
+            rate: z.number().positive().lt(1),
+            part: AudioFileSchema,
+            minus: AudioFileSchema,
+          }),
+        )
+        .optional(),
+    })
+    .nullable(),
 });
 export type Part = z.infer<typeof PartSchema>;
 

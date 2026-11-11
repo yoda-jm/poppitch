@@ -107,6 +107,56 @@ export interface LoadedSong {
   partId: string;
   part: LoadedTrack;
   minus: LoadedTrack;
+  /** Slowed-down tracks already downloaded and decoded, by rate. */
+  slow: Map<number, { part: LoadedTrack; minus: LoadedTrack }>;
+}
+
+/** Playback speeds available for a part: 1 plus the slowed renders of its package. */
+export function availableRates(song: LoadedSong): number[] {
+  const part = song.manifest.parts.find((p) => p.id === song.partId);
+  return [1, ...(part?.audio?.slow ?? []).map((s) => s.rate)].sort((a, b) => b - a);
+}
+
+/** Bytes still to download to play at these rates. */
+export function bytesForRates(song: LoadedSong, rates: readonly number[]): number {
+  const part = song.manifest.parts.find((p) => p.id === song.partId);
+  let n = 0;
+  for (const r of rates) {
+    if (r === 1 || song.slow.has(r)) continue;
+    const s = part?.audio?.slow?.find((x) => x.rate === r);
+    if (s) n += s.part.bytes + s.minus.bytes;
+  }
+  return n;
+}
+
+/**
+ * Downloads and decodes the slowed tracks for these rates (1 is always loaded). Keeps only
+ * the rates asked for, to bound memory (decoded audio is large on phones).
+ */
+export async function ensureRates(
+  song: LoadedSong,
+  rates: readonly number[],
+  onBytes: (n: number) => void,
+): Promise<void> {
+  const part = song.manifest.parts.find((p) => p.id === song.partId);
+  for (const r of [...song.slow.keys()]) if (!rates.includes(r)) song.slow.delete(r);
+  for (const r of rates) {
+    if (r === 1 || song.slow.has(r)) continue;
+    const s = part?.audio?.slow?.find((x) => x.rate === r);
+    if (!s) throw new Error(`No ${Math.round(r * 100)}% version for this part`);
+    const [p, m] = await Promise.all([
+      loadTrack(song.manifest, s.part, onBytes),
+      loadTrack(song.manifest, s.minus, onBytes),
+    ]);
+    song.slow.set(r, { part: p, minus: m });
+  }
+}
+
+export function tracksAt(
+  song: LoadedSong,
+  rate: number,
+): { part: LoadedTrack; minus: LoadedTrack } | null {
+  return rate === 1 ? { part: song.part, minus: song.minus } : (song.slow.get(rate) ?? null);
 }
 
 const cache = new Map<string, LoadedSong>();
@@ -133,7 +183,7 @@ export async function loadSong(
     loadTrack(manifest, part.audio.part, tick),
     loadTrack(manifest, part.audio.minus, tick),
   ]);
-  const song: LoadedSong = { manifest, timeline, partId, part: p, minus: mi };
+  const song: LoadedSong = { manifest, timeline, partId, part: p, minus: mi, slow: new Map() };
   cache.clear(); // keep memory bounded: one song at a time (I03-K2)
   cache.set(key, song);
   return song;

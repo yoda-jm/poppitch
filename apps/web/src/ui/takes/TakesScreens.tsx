@@ -200,7 +200,7 @@ export function TakeScreen({ takeId }: { takeId: string }) {
             attack: r.attackDirection,
             convergedAt:
               r.converged && r.onsetSeconds !== null && r.convergenceMs !== null
-                ? r.onsetSeconds + r.convergenceMs / 1000
+                ? r.onsetSeconds + (r.convergenceMs / 1000) * (seg.rate ?? 1)
                 : null,
           },
         ]),

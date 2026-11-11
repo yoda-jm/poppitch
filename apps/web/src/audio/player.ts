@@ -3,7 +3,7 @@
  * (specs/03-time-model.md §2, I04-R1..R5).
  */
 import type { Beat } from "@poppitch/schema";
-import { contextTimeAt, perfTimeAt, type Segment } from "@poppitch/core";
+import { contextTimeAt, perfTimeAt, segmentRate, type Segment } from "@poppitch/core";
 import type { LoadedTrack } from "./loader";
 
 export interface PlayerTracks {
@@ -17,6 +17,10 @@ export interface PlayOptions {
   loop: { a: number; b: number } | null;
   /** Stop automatically at this performance time (end of range). */
   until: number | null;
+  /** Playback speed of the first pass (1 = as written). Default 1. */
+  rate?: number;
+  /** Speed of loop iteration k (0 = first pass); defaults to `rate` for every pass. */
+  rateForPass?: (k: number) => number;
 }
 
 type State = "stopped" | "playing";
@@ -27,7 +31,7 @@ const START_DELAY = 0.12;
 
 export class Player {
   readonly ctx: AudioContext;
-  private readonly tracks: PlayerTracks;
+  private readonly tracksByRate: (rate: number) => PlayerTracks | null;
   private readonly beats: readonly Beat[];
   private readonly duration: number;
   readonly partGain: GainNode;
@@ -49,9 +53,17 @@ export class Player {
   /** Called when playback stops by itself (end of range/song) or via stop(). */
   onStop: ((p: number, reason: "end" | "user") => void) | null = null;
 
-  constructor(ctx: AudioContext, tracks: PlayerTracks, beats: readonly Beat[], duration: number) {
+  private pass = 0;
+
+  /** `tracks` gives the part/minus tracks rendered at a speed (null if not loaded). */
+  constructor(
+    ctx: AudioContext,
+    tracks: (rate: number) => PlayerTracks | null,
+    beats: readonly Beat[],
+    duration: number,
+  ) {
     this.ctx = ctx;
-    this.tracks = tracks;
+    this.tracksByRate = tracks;
     this.beats = beats;
     this.duration = duration;
     this.partGain = ctx.createGain();
@@ -69,6 +81,12 @@ export class Player {
 
   get allSegments(): readonly Segment[] {
     return this.segments;
+  }
+
+  /** Speed of the segment being played (1 when stopped). */
+  get rate(): number {
+    const seg = this.segments[this.segments.length - 1];
+    return this.state === "playing" && seg ? segmentRate(seg) : 1;
   }
 
   setVolumes(part: number, minus: number, click: number): void {
@@ -108,7 +126,10 @@ export class Player {
     this.opts = opts;
     this.segments = [];
     this.state = "playing";
-    const beatSpacing = this.beatSpacingAt(opts.from);
+    this.pass = 0;
+    const rate = this.rateFor(0);
+    // Beat spacing in context seconds: the count-in follows the playback speed.
+    const beatSpacing = this.beatSpacingAt(opts.from) / rate;
     const beatsPerBar = this.beatsPerBarAt(opts.from);
     const countIn = opts.countInBars > 0 ? opts.countInBars * beatsPerBar * beatSpacing : 0;
     const c0 = this.ctx.currentTime + START_DELAY + countIn;
@@ -118,7 +139,7 @@ export class Player {
         this.scheduleClick(c0 - k * beatSpacing, (n - k) % beatsPerBar === 0, true);
       }
     }
-    const seg = this.startSegment(opts.from, c0, "start");
+    const seg = this.startSegment(opts.from, c0, "start", rate);
     this.nextBeatIndex = this.beats.findIndex((b) => b.seconds >= opts.from - 1e-6);
     if (this.nextBeatIndex < 0) this.nextBeatIndex = this.beats.length;
     this.timer = window.setInterval(() => this.tick(), TICK_MS);
@@ -148,17 +169,26 @@ export class Player {
     this.clickGain.disconnect();
   }
 
-  private startSegment(p0: number, c0: number, kind: "start" | "loop"): Segment {
-    const seg: Segment = { id: this.nextSegmentId++, p0, c0 };
+  /** Speed for pass k, falling back to 1 when that speed's tracks are not loaded. */
+  private rateFor(k: number): number {
+    const o = this.opts;
+    const r = o?.rateForPass ? o.rateForPass(k) : (o?.rate ?? 1);
+    return this.tracksByRate(r) ? r : 1;
+  }
+
+  private startSegment(p0: number, c0: number, kind: "start" | "loop", rate: number): Segment {
+    const seg: Segment = { id: this.nextSegmentId++, p0, c0, rate };
     this.segments.push(seg);
+    const tracks = this.tracksByRate(rate)!;
     for (const [track, gain] of [
-      [this.tracks.part, this.partGain],
-      [this.tracks.minus, this.minusGain],
+      [tracks.part, this.partGain],
+      [tracks.minus, this.minusGain],
     ] as const) {
       const src = this.ctx.createBufferSource();
       src.buffer = track.buffer;
       src.connect(gain);
-      const offset = p0 + track.offset;
+      // Slowed renders: audio time = performance time / rate.
+      const offset = p0 / rate + track.offset;
       if (offset >= 0) src.start(c0, offset);
       else src.start(c0 - offset, 0);
       this.sources.push(src);
@@ -196,7 +226,8 @@ export class Player {
         // Seamless loop: stop current sources exactly at cEnd and start the next iteration there.
         for (const s of this.sources) s.stop(cEnd);
         this.sources = [];
-        this.startSegment(this.opts.loop.a, cEnd, "loop");
+        this.pass++;
+        this.startSegment(this.opts.loop.a, cEnd, "loop", this.rateFor(this.pass));
         this.nextBeatIndex = this.beats.findIndex((b) => b.seconds >= this.opts!.loop!.a - 1e-6);
         if (this.nextBeatIndex < 0) this.nextBeatIndex = this.beats.length;
       } else if (now >= cEnd) {

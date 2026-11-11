@@ -11,6 +11,50 @@ interface Props {
   onSelectNote: (id: string | null) => void;
   onReplay?: (from: number, to: number) => void;
   onLoop?: (from: number, to: number) => void;
+  /** Replay the whole take with the other parts. */
+  onReplayAll?: () => void;
+  /** Work on a weak passage: loop it, slowed then speeding up. */
+  onWork?: (from: number, to: number, okShare: number) => void;
+  /** Playback speed the take was sung at (1 = as written). */
+  rate?: number;
+}
+
+export interface WeakPassage {
+  phraseId: string;
+  from: number;
+  to: number;
+  okShare: number;
+  toWork: number;
+}
+
+/**
+ * The passages to work on first: phrases with at least two evaluable notes that are not
+ * mostly in tune, weakest first (lowest share in tune, then most notes to work on).
+ */
+export function weakPassages(report: TakeReport, notes: readonly Note[], max = 3): WeakPassage[] {
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  const resById = new Map(report.notes.map((r) => [r.noteId, r]));
+  const out: WeakPassage[] = [];
+  for (const p of report.phrases) {
+    if (p.okShare === null || p.evaluable < 2) continue;
+    const toWork = p.noteIds.filter((id) => {
+      const st = resById.get(id)?.status;
+      return st === "toWork" || st === "missed";
+    }).length;
+    if (p.okShare >= 0.75 && toWork === 0) continue;
+    const first = byId.get(p.noteIds[0]!);
+    const last = byId.get(p.noteIds[p.noteIds.length - 1]!);
+    if (!first || !last) continue;
+    out.push({
+      phraseId: p.id,
+      from: first.startSeconds,
+      to: last.endSeconds,
+      okShare: p.okShare,
+      toWork,
+    });
+  }
+  out.sort((a, b) => a.okShare - b.okShare || b.toWork - a.toWork);
+  return out.slice(0, max);
 }
 
 const STATUS_ICON: Record<NoteResult["status"], string> = {
@@ -28,6 +72,9 @@ export function ReportView({
   onSelectNote,
   onReplay,
   onLoop,
+  onReplayAll,
+  onWork,
+  rate = 1,
 }: Props) {
   const [onlyToWork, setOnlyToWork] = useState(false);
   const byId = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
@@ -35,6 +82,14 @@ export function ReportView({
   const s = report.summary;
   const selected = selectedNoteId ? resById.get(selectedNoteId) : undefined;
   const selectedNote = selectedNoteId ? byId.get(selectedNoteId) : undefined;
+  const weak = useMemo(() => weakPassages(report, notes), [report, notes]);
+  const phraseLyric = (ids: readonly string[]) =>
+    ids
+      .map((id) => byId.get(id)?.lyric)
+      .filter((l) => !!l)
+      .map((l) => l!.text + (l!.syllabic === "begin" || l!.syllabic === "middle" ? "" : " "))
+      .join("")
+      .trim();
 
   return (
     <div className="report">
@@ -101,7 +156,49 @@ export function ReportView({
           </p>
         )}
         {report.extras.length > 0 && <p>{t("report.extras", { n: report.extras.length })}</p>}
+        {rate < 1 && <p className="muted small">{t("report.sungAt", { pct: num(rate * 100) })}</p>}
+        {onReplayAll && (
+          <button className="btn" onClick={onReplayAll}>
+            ▶ {t("report.replayAll")}
+          </button>
+        )}
       </section>
+
+      {onWork && weak.length > 0 && (
+        <section className="card priorities" aria-labelledby="prio-title">
+          <h2 id="prio-title">{t("report.priorities")}</h2>
+          <p className="small muted">{t("report.prioritiesHelp")}</p>
+          <ol className="plain">
+            {weak.map((w) => {
+              const ph = report.phrases.find((p) => p.id === w.phraseId)!;
+              const first = byId.get(ph.noteIds[0]!);
+              const last = byId.get(ph.noteIds[ph.noteIds.length - 1]!);
+              return (
+                <li key={w.phraseId} className="row spread wrap">
+                  <span>
+                    <span className="muted small">
+                      {t("report.measures", {
+                        a: first?.measureNumber ?? "",
+                        b: last?.measureNumber ?? "",
+                      })}
+                    </span>{" "}
+                    <span className="phrase-lyric">{phraseLyric(ph.noteIds) || "—"}</span>{" "}
+                    <span className="small">
+                      {t("report.phraseOk", { pct: num(w.okShare * 100) })}
+                    </span>
+                  </span>
+                  <button
+                    className="btn small accent"
+                    onClick={() => onWork(w.from, w.to, w.okShare)}
+                  >
+                    {t("report.workOnIt")}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
 
       {selected && selectedNote && (
         <section className="card note-detail" aria-live="polite">
@@ -160,14 +257,7 @@ export function ReportView({
               return null;
             const first = byId.get(p.noteIds[0]!);
             const last = byId.get(p.noteIds[p.noteIds.length - 1]!);
-            const lyric = p.noteIds
-              .map((id) => byId.get(id)?.lyric)
-              .filter((l) => !!l)
-              .map(
-                (l) => l!.text + (l!.syllabic === "begin" || l!.syllabic === "middle" ? "" : " "),
-              )
-              .join("")
-              .trim();
+            const lyric = phraseLyric(p.noteIds);
             return (
               <li key={p.id} className="phrase">
                 <div className="phrase-head">

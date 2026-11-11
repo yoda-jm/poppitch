@@ -203,13 +203,24 @@ export function rewriteMidi(
   keep: ReadonlySet<number>,
   pianoTracks: ReadonlySet<number>,
   program: number,
+  /** Playback speed: tempos are scaled so that everything lasts 1/rate as long. */
+  rate = 1,
 ): Uint8Array {
   const midi = parseMidi(data);
-  const parts: Uint8Array[] = [tempoTrack(midi.tempos)];
+  const tempos = midi.tempos.length ? midi.tempos : [{ tick: 0, usPerQuarter: 500000 }];
+  const parts: Uint8Array[] = [
+    tempoTrack(
+      rate === 1
+        ? midi.tempos
+        : tempos.map((t) => ({ ...t, usPerQuarter: Math.round(t.usPerQuarter / rate) })),
+    ),
+  ];
   midi.tracks.forEach((t, idx) => {
     if (!keep.has(idx)) return;
     const raw = t.raw.slice();
     if (pianoTracks.has(idx)) patchPrograms(raw, program);
+    // MuseScore writes tempo events in the first part's track too: scale them as well.
+    if (rate !== 1) patchTempos(raw, rate);
     parts.push(raw);
   });
   const header = data.slice(0, 14);
@@ -225,6 +236,40 @@ export function rewriteMidi(
     o += p.length;
   }
   return out;
+}
+
+/** Scales every tempo meta event (FF 51 03) of a track chunk in place. */
+function patchTempos(raw: Uint8Array, rate: number): void {
+  let j = 8;
+  let rs = 0;
+  while (j < raw.length) {
+    [, j] = vlq(raw, j);
+    const st = raw[j]!;
+    if (st === 0xff) {
+      const type = raw[j + 1]!;
+      const [l, k] = vlq(raw, j + 2);
+      if (type === 0x51 && l === 3) {
+        const us = (raw[k]! << 16) | (raw[k + 1]! << 8) | raw[k + 2]!;
+        const v = Math.min(0xffffff, Math.round(us / rate));
+        raw[k] = (v >> 16) & 0xff;
+        raw[k + 1] = (v >> 8) & 0xff;
+        raw[k + 2] = v & 0xff;
+      }
+      j = k + l;
+      continue;
+    }
+    if (st === 0xf0 || st === 0xf7) {
+      const [l, k] = vlq(raw, j + 1);
+      j = k + l;
+      continue;
+    }
+    if (st & 0x80) {
+      rs = st;
+      j++;
+    }
+    const hi = rs & 0xf0;
+    j += hi === 0xc0 || hi === 0xd0 ? 1 : 2;
+  }
 }
 
 function patchPrograms(raw: Uint8Array, program: number): void {

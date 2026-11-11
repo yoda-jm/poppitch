@@ -8,10 +8,17 @@ import { run, runOk } from "./exec";
 import type { ImporterConfig } from "./env";
 
 export const SAMPLE_RATE = 44100;
+/**
+ * Slowed-down practice renders (part + minus per singable part), from the same MIDI with
+ * scaled tempos: exact pitch, natural piano, and audio time = performance time / rate.
+ */
+export const SLOW_RATES = [0.75, 0.5] as const;
+export const slowName = (rate: number, base: string) => `slow${Math.round(rate * 100)}-${base}`;
 
 export interface RenderJob {
   name: string;
   keepTracks: Set<number>;
+  rate?: number;
 }
 
 export interface RenderOutput {
@@ -30,6 +37,7 @@ export interface RenderOutput {
   sumResidualDb: Record<string, number>;
   failures: string[];
   trimmedMs: number;
+  slowRates: number[];
 }
 
 async function renderWav(
@@ -208,8 +216,50 @@ export async function renderSong(
       failures.push(`${name}: decoded onset off by ${offsetMs.toFixed(1)} ms`);
     files.set(name, { path: rel, firstOnsetSeconds: onset, bytes: (await stat(mp3)).size });
   });
+  // Slow renders: same gain and trim (the render latency does not depend on the tempo),
+  // one file at a time to keep memory bounded.
+  const slowJobs: RenderJob[] = [];
+  for (const rate of SLOW_RATES)
+    for (const j of jobs)
+      if (j.name !== "full") slowJobs.push({ ...j, name: slowName(rate, j.name), rate });
+  await pool(slowJobs, 3, async (j) => {
+    const rate = j.rate!;
+    const mid = join(workDir, `${j.name}.mid`);
+    await writeFile(
+      mid,
+      rewriteMidi(midi, j.keepTracks, allSingableTracks, cfg.voiceProgram, rate),
+    );
+    const x = await renderWav(cfg, mid, join(workDir, `${j.name}.raw.wav`));
+    const len = Math.max(0, Math.min(x.length, Math.ceil(length / rate) + SAMPLE_RATE) - trim);
+    const y = new Float32Array(len);
+    let peakY = 0;
+    for (let i = 0; i < len; i++) {
+      const v = (x[i + trim] ?? 0) * gain;
+      y[i] = v;
+      peakY = Math.max(peakY, Math.abs(v));
+    }
+    if (peakY > 1) failures.push(`${j.name}: clipping (peak ${peakY.toFixed(2)})`);
+    const wav = join(workDir, `${j.name}.wav`);
+    await writeFile(wav, encodeWav(y, SAMPLE_RATE));
+    const rel = `audio/${j.name}.mp3`;
+    await runOk(cfg.lame, ["--quiet", "-b", "96", "-m", "m", wav, join(outDir, rel)]);
+    const base = j.name.slice(j.name.indexOf("-") + 1);
+    const exp = expected.get(base);
+    const firstSound = firstSoundOf(y);
+    const expSlow = exp != null ? exp / rate : null;
+    const renderLatencyMs =
+      expSlow !== null && firstSound !== null ? (firstSound - expSlow) * 1000 : null;
+    if (renderLatencyMs !== null && Math.abs(renderLatencyMs) > 5)
+      failures.push(`${j.name}: render onset off by ${renderLatencyMs.toFixed(1)} ms vs MIDI`);
+    files.set(j.name, {
+      path: rel,
+      firstOnsetSeconds: firstOnsetSeconds(y, SAMPLE_RATE),
+      bytes: (await stat(join(outDir, rel))).size,
+    });
+  });
   checks.sort((a, b) => a.name.localeCompare(b.name));
   return {
+    slowRates: [...SLOW_RATES],
     files,
     durationSeconds: (length - trim) / SAMPLE_RATE,
     checks,

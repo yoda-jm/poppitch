@@ -59,6 +59,8 @@ export const ManifestSchema = z.object({
   contentHash: z.string(),
   source: z.object({
     sha256: z.string(),
+    /** Slug of the source file name, to tell apart different scores with the same title. */
+    fileKey: z.string(),
     musescoreVersion: z.string(),
     importerVersion: z.string(),
   }),

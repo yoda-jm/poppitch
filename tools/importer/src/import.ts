@@ -51,6 +51,18 @@ async function loadOverrides(cfg: ImporterConfig, keys: string[]): Promise<Overr
   return null;
 }
 
+/** fileKey of the package currently stored under `id`, or null if none. */
+async function ownerOf(cfg: ImporterConfig, id: string): Promise<string | null> {
+  const p = join(cfg.arrangementsDir, id, "manifest.json");
+  if (!existsSync(p)) return null;
+  try {
+    const m = JSON.parse(await readFile(p, "utf8")) as { source?: { fileKey?: string } };
+    return m.source?.fileKey ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
@@ -80,6 +92,19 @@ export async function importScore(
       );
     }
     const report: BuildReport & { render?: Omit<RenderOutput, "files"> } = b.report;
+    // Another score with the same title already owns this id: use the file name instead.
+    const fileKey = slugify(cleanFileTitle(fileBase));
+    if (
+      !overrides?.id &&
+      (await ownerOf(cfg, b.id)) !== null &&
+      (await ownerOf(cfg, b.id)) !== fileKey
+    ) {
+      b.id = fileKey;
+      b.title = cleanFileTitle(fileBase);
+      report.warnings.push(
+        "Another score has the same title: id and title taken from the file name",
+      );
+    }
     const finalDir = join(cfg.arrangementsDir, b.id);
     const tmpDir = join(cfg.arrangementsDir, `.tmp-${b.id}-${process.pid}`);
     await rm(tmpDir, { recursive: true, force: true });
@@ -127,6 +152,7 @@ export async function importScore(
       title: b.title,
       source: {
         sha256: sha256(sourceBytes),
+        fileKey,
         musescoreVersion: ex.musescoreVersion,
         importerVersion: IMPORTER_VERSION,
       },

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMMA_CENTS,
   DEFAULT_THRESHOLDS,
+  thresholdsFor,
   HarmonicDetector,
   addNoiseBurst,
   analyzeTake,
@@ -301,5 +303,25 @@ describe("continuous singing without pauses", () => {
     const r = run(notes, [{ start: 0, end: 6.6, midi: steady(57) }], { duration: 6.6 });
     expect(r.summary.uncertain).toBe(0);
     expect(r.summary.ok).toBe(3);
+  });
+});
+
+describe("thresholdsFor (pitch tolerance in commas)", () => {
+  it("sets the in-tune band in commas and keeps the pitch bands' ratios", () => {
+    const th = thresholdsFor("normal", 1);
+    expect(th.sustainInTuneCents).toBeCloseTo(COMMA_CENTS, 6);
+    const r = COMMA_CENTS / DEFAULT_THRESHOLDS.sustainInTuneCents;
+    expect(th.sustainClearCents).toBeCloseTo(DEFAULT_THRESHOLDS.sustainClearCents * r, 6);
+    expect(th.attackOnTargetCents).toBeCloseTo(DEFAULT_THRESHOLDS.attackOnTargetCents * r, 6);
+    expect(th.neighbourSnapCents).toBe(DEFAULT_THRESHOLDS.neighbourSnapCents);
+  });
+  it("lets the preset scale timing only when a tolerance is given", () => {
+    const th = thresholdsFor("relaxed", 2);
+    expect(th.sustainInTuneCents).toBeCloseTo(2 * COMMA_CENTS, 6);
+    expect(th.onsetInTimeMs).toBeCloseTo(DEFAULT_THRESHOLDS.onsetInTimeMs * 1.5, 6);
+  });
+  it("keeps the legacy behaviour without a tolerance (old takes)", () => {
+    const th = thresholdsFor("demanding");
+    expect(th.sustainInTuneCents).toBeCloseTo(DEFAULT_THRESHOLDS.sustainInTuneCents * 0.7, 6);
   });
 });

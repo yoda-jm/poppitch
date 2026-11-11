@@ -79,20 +79,43 @@ export const STRICTNESS_FACTOR: Record<Strictness, number> = {
   demanding: 0.7,
 };
 
-/** Scales the tolerance-type thresholds (cents and ms bands) by the strictness factor (04 §7). */
+/**
+ * A comma as taught in French solfège: a ninth of a whole tone (200/9 ≈ 22.2 cents).
+ * Pitch tolerance is set in commas in the settings (04 §7).
+ */
+export const COMMA_CENTS = 200 / 9;
+/** ±1 comma: realistic "in tune" band for amateur choir practice. */
+export const DEFAULT_PITCH_TOLERANCE_COMMAS = 1;
+export const PITCH_TOLERANCE_COMMAS_MIN = 0.5;
+export const PITCH_TOLERANCE_COMMAS_MAX = 3;
+export const PITCH_TOLERANCE_COMMAS_STEP = 0.25;
+
+/**
+ * Thresholds for a strictness preset and a pitch tolerance (04 §7).
+ *
+ * With `pitchToleranceCommas`, the in-tune band is ±that many commas and the other pitch bands
+ * (attack, convergence, clear deviation, drift) keep their ratio to it; the preset then only
+ * scales the timing bands. Without it (takes recorded before the setting existed), the preset
+ * scales both, as it used to.
+ */
 export function thresholdsFor(
   strictness: Strictness,
+  pitchToleranceCommas?: number,
   base: Thresholds = DEFAULT_THRESHOLDS,
 ): Thresholds {
-  const f = STRICTNESS_FACTOR[strictness];
+  const f = STRICTNESS_FACTOR[strictness] ?? 1;
+  const p =
+    pitchToleranceCommas !== undefined && Number.isFinite(pitchToleranceCommas)
+      ? (pitchToleranceCommas * COMMA_CENTS) / base.sustainInTuneCents
+      : f;
   return {
     ...base,
-    attackOnTargetCents: base.attackOnTargetCents * f,
-    convergenceToleranceCents: base.convergenceToleranceCents * f,
+    attackOnTargetCents: base.attackOnTargetCents * p,
+    convergenceToleranceCents: base.convergenceToleranceCents * p,
     convergenceOkS: base.convergenceOkS * f,
-    sustainInTuneCents: base.sustainInTuneCents * f,
-    sustainClearCents: base.sustainClearCents * f,
-    driftReportCents: base.driftReportCents * f,
+    sustainInTuneCents: base.sustainInTuneCents * p,
+    sustainClearCents: base.sustainClearCents * p,
+    driftReportCents: base.driftReportCents * p,
     onsetInTimeMs: base.onsetInTimeMs * f,
     onsetClearMs: base.onsetClearMs * f,
     earlyReleaseMs: base.earlyReleaseMs * f,

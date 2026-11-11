@@ -114,7 +114,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     [],
   );
-  const thresholds = thresholdsFor(settings.strictness);
+  const thresholds = thresholdsFor(settings.strictness, settings.pitchToleranceCommas);
 
   useEffect(() => {
     ctrl.applyVolumes();
@@ -148,6 +148,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       partLabel: part.label,
       range: { from: range.from, to: range.to, label },
       strictness: getSettings().strictness,
+      pitchToleranceCommas: getSettings().pitchToleranceCommas,
       calibrated: snap.calibrated,
       latencyMs: snap.latencyMs,
       profileId: null,

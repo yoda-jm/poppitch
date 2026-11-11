@@ -289,6 +289,15 @@ ul.plain {
 label {
   font-size: 0.95rem;
 }
+.range-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.range-setting input[type="range"] {
+  width: 100%;
+  max-width: 26rem;
+}
 select,
 input[type="search"] {
   font: inherit;

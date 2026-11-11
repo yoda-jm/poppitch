@@ -8,7 +8,13 @@ import {
   type CalibrationProfile,
 } from "../calibration/profile";
 import { deleteAllData, storageEstimate } from "../storage/db";
+import {
+  PITCH_TOLERANCE_COMMAS_MAX,
+  PITCH_TOLERANCE_COMMAS_MIN,
+  PITCH_TOLERANCE_COMMAS_STEP,
+} from "@poppitch/core";
 import { num, t } from "../i18n/i18n";
+import { toleranceLabel } from "./wording";
 
 export function SettingsScreen() {
   const s = useSettings();
@@ -25,6 +31,21 @@ export function SettingsScreen() {
       <h1>{t("settings.title")}</h1>
       <section className="card">
         <h2>{t("settings.analysis")}</h2>
+        <label className="range-setting">
+          <span>
+            {t("settings.pitchTolerance")} <strong>{toleranceLabel(s.pitchToleranceCommas)}</strong>
+          </span>
+          <input
+            type="range"
+            min={PITCH_TOLERANCE_COMMAS_MIN}
+            max={PITCH_TOLERANCE_COMMAS_MAX}
+            step={PITCH_TOLERANCE_COMMAS_STEP}
+            value={s.pitchToleranceCommas}
+            aria-valuetext={toleranceLabel(s.pitchToleranceCommas)}
+            onChange={(e) => updateSettings({ pitchToleranceCommas: Number(e.target.value) })}
+          />
+        </label>
+        <p className="small muted">{t("settings.pitchToleranceHelp")}</p>
         <label>
           {t("settings.strictness")}{" "}
           <select

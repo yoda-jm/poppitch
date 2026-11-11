@@ -1,5 +1,5 @@
 /** Supportive per-note sentences (specs/04-diagnostics.md §6). Values rounded to 5 cents / 10 ms. */
-import type { NoteResult } from "@poppitch/core";
+import { COMMA_CENTS, type NoteResult } from "@poppitch/core";
 import { approx, t } from "../i18n/i18n";
 
 export function noteSentences(r: NoteResult, calibrated: boolean): string[] {
@@ -74,4 +74,13 @@ export function noteSentences(r: NoteResult, calibrated: boolean): string[] {
 
 export function statusLabel(s: NoteResult["status"]): string {
   return t(`status.${s}`);
+}
+
+/** "± 1 comma (≈ 22 cents)" — pitch tolerance as shown in settings and takes (04 §7). */
+export function toleranceLabel(commas: number): string {
+  const n = commas.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  return t(commas > 1 ? "settings.commas" : "settings.comma", {
+    n,
+    cents: Math.round(commas * COMMA_CENTS),
+  });
 }

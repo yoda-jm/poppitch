@@ -18,6 +18,7 @@ import {
 } from "../../storage/takes";
 import { HighwayCanvas } from "../HighwayCanvas";
 import { ReportView } from "../ReportView";
+import { toleranceLabel } from "../wording";
 
 function traceOf(take: TakeRecord, i = take.segments.length - 1): TracePoint[] {
   const s = take.segments[i];
@@ -186,7 +187,8 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       notes: timeline.notes,
       measures,
       trace,
-      toleranceCents: thresholdsFor(take.strictness as Strictness).sustainInTuneCents,
+      toleranceCents: thresholdsFor(take.strictness as Strictness, take.pitchToleranceCommas)
+        .sustainInTuneCents,
       loop: { a: take.range.from, b: take.range.to },
       lit: new Map(),
       markers: new Map(
@@ -232,6 +234,8 @@ export function TakeScreen({ takeId }: { takeId: string }) {
       <p className="muted small">
         {new Date(take.createdAt).toLocaleString("fr-FR")} ·{" "}
         {t("takes.measures", { r: take.range.label })} · {t(`settings.${take.strictness}`)}
+        {take.pitchToleranceCommas !== undefined &&
+          ` · ${toleranceLabel(take.pitchToleranceCommas)}`}
       </p>
       {changed && <p className="banner">{t("takes.scoreChanged")}</p>}
       <div className="highway-wrap review">
@@ -332,7 +336,8 @@ export function CompareScreen({ a, b }: { a: string; b: string }) {
       measures,
       trace: traceB,
       traceB: traceA,
-      toleranceCents: thresholdsFor(ta.strictness as Strictness).sustainInTuneCents,
+      toleranceCents: thresholdsFor(ta.strictness as Strictness, ta.pitchToleranceCommas)
+        .sustainInTuneCents,
       loop: null,
       lit: new Map(),
       showTargets: true,

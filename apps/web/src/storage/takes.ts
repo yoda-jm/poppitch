@@ -16,6 +16,8 @@ export interface TakeRecord {
   partLabel: string;
   range: { from: number; to: number; label: string };
   strictness: string;
+  /** Pitch tolerance used (commas); absent on takes recorded before the setting existed. */
+  pitchToleranceCommas?: number;
   calibrated: boolean;
   latencyMs: number;
   profileId: string | null;

@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from "react";
-import type { Strictness } from "@poppitch/core";
+import { DEFAULT_PITCH_TOLERANCE_COMMAS, type Strictness } from "@poppitch/core";
 
 /** Per-device preferences (small, non-critical: localStorage, wrapped in try/catch). */
 export interface Settings {
   strictness: Strictness;
+  /** In-tune band, ± this many commas (04 §7). */
+  pitchToleranceCommas: number;
   keepTakeAudio: boolean;
   inputDeviceId: string | null;
   showCents: boolean;
@@ -23,6 +25,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   strictness: "normal",
+  pitchToleranceCommas: DEFAULT_PITCH_TOLERANCE_COMMAS,
   keepTakeAudio: false,
   inputDeviceId: null,
   showCents: false,

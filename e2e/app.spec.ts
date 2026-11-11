@@ -41,6 +41,18 @@ test.describe("with settings", () => {
     await expect(page.getByText(/Hz$/)).toBeVisible();
   });
 
+  test("settings: pitch tolerance in commas, default ±1, persisted", async ({ page }) => {
+    await page.goto("/#/settings");
+    const slider = page.getByRole("slider", { name: /Justesse tolérée/ });
+    await expect(slider).toHaveValue("1");
+    await expect(page.getByText("± 1 comma (≈ 22 cents)")).toBeVisible();
+    await slider.fill("1.5");
+    await expect(page.getByText("± 1,5 commas (≈ 33 cents)")).toBeVisible();
+    await page.screenshot({ path: "test-results/settings-tolerance.png", fullPage: true });
+    await page.reload();
+    await expect(page.getByRole("slider", { name: /Justesse tolérée/ })).toHaveValue("1.5");
+  });
+
   test("settings: delete all data", async ({ page }) => {
     await page.goto("/#/settings");
     await page.getByRole("button", { name: "Effacer toutes mes données" }).click();

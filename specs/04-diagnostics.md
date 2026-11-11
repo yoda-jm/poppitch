@@ -121,8 +121,19 @@ All strings are in `i18n`. Example French templates (the UI language):
 | Uncertain | « Pas assez de signal fiable pour juger cette note » |
 | Divisi | « Ligne {haute/basse} du divisi, juste » |
 
-## 7. Strictness presets
+## 7. Pitch tolerance and strictness presets
 
-Settings expose three presets that scale the thresholds above: **Relaxed**
-(×1.5), **Normal** (×1), **Demanding** (×0.7). The active preset and the
-exact thresholds are stored with each take so old reports stay explainable.
+**Pitch tolerance** is set in commas (1 comma = 1/9 of a whole tone ≈ 22.2
+cents, as taught in French solfège), from ±0.5 to ±3 in quarter steps,
+default **±1 comma** (≈ 22 cents, a realistic band for amateur choir
+practice). It sets the in-tune band (`sustainInTuneCents`, also the live
+green band); the other pitch bands (attack, convergence, clear deviation,
+drift) keep their ratio to it. Classification bands (neighbour/octave snap)
+do not move.
+
+The **strictness preset** (shown as "rhythmic strictness") scales the timing
+bands only: **Relaxed** (×1.5), **Normal** (×1), **Demanding** (×0.7).
+
+The preset, the tolerance and the exact thresholds are stored with each take
+so old reports stay explainable. Takes recorded before the tolerance setting
+existed have no tolerance: their preset scales pitch bands too, as it did.

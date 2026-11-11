@@ -62,9 +62,7 @@ export function parseMidi(data: Uint8Array): MidiFile {
       const st = data[j]!;
       if (st === 0xff) {
         const type = data[j + 1]!;
-        let l: number;
-        let k: number;
-        [l, k] = vlq(data, j + 2);
+        const [l, k] = vlq(data, j + 2);
         const body = data.subarray(k, k + l);
         if (type === 0x51)
           tempos.push({ tick, usPerQuarter: (body[0]! << 16) | (body[1]! << 8) | body[2]! });
@@ -73,9 +71,7 @@ export function parseMidi(data: Uint8Array): MidiFile {
         continue;
       }
       if (st === 0xf0 || st === 0xf7) {
-        let l: number;
-        let k: number;
-        [l, k] = vlq(data, j + 1);
+        const [l, k] = vlq(data, j + 1);
         j = k + l;
         continue;
       }
@@ -240,16 +236,12 @@ function patchPrograms(raw: Uint8Array, program: number): void {
     void dt;
     const st = raw[j]!;
     if (st === 0xff) {
-      let l: number;
-      let k: number;
-      [l, k] = vlq(raw, j + 2);
+      const [l, k] = vlq(raw, j + 2);
       j = k + l;
       continue;
     }
     if (st === 0xf0 || st === 0xf7) {
-      let l: number;
-      let k: number;
-      [l, k] = vlq(raw, j + 1);
+      const [l, k] = vlq(raw, j + 1);
       j = k + l;
       continue;
     }

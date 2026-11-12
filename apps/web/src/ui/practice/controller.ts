@@ -23,8 +23,8 @@ import {
 import {
   bytesForRates,
   ensureRates,
-  needsStretch,
-  snapSpeed,
+  availableSpeeds,
+  ratesToRender,
   tracksAt,
   type LoadedSong,
 } from "../../audio/loader";
@@ -40,6 +40,7 @@ import {
 import type { TracePoint } from "../../render/highway";
 import type { AnalyzeOut, AnalyzeRequest, PitchOut, SegmentAnalysis } from "../../workers/protocol";
 import { getSettings } from "../../app/settings";
+import SignalsmithStretch, { type StretchNode } from "signalsmith-stretch";
 
 export type Mode = "idle" | "listen" | "check";
 
@@ -62,22 +63,29 @@ export interface Snapshot {
   recordingSeconds: number;
   /** Download of slowed tracks in progress. */
   loadingRates: { loaded: number; total: number } | null;
-  /** Slowed tracks being computed (free speed without a render). */
-  stretching: boolean;
+  /** Slowed tracks being rendered here from the MIDI: progress 0–1, null when not. */
+  rendering: number | null;
   /** Speed of the pass being played (1 when stopped). */
   rate: number;
   version: number;
 }
 
 /**
- * Speeds of successive loop passes: the chosen speed, then halfway to 100 % (when that is a
- * real step), then 100 % (progressive loop). Without progression: the chosen speed throughout.
- * At most three speeds, so at most two slowed track sets are held in memory.
+ * Speeds of successive loop passes, among the `available` ones: the chosen speed, then halfway
+ * to 100 % (when that is a real step, 10 % or more from both), then 100 % (progressive loop).
+ * Without progression: the chosen speed throughout. At most three speeds, so at most two
+ * slowed track sets are held in memory.
  */
-export function passRates(start: number, progressive: boolean): number[] {
-  const s = snapSpeed(start);
+export function passRates(
+  available: readonly number[],
+  start: number,
+  progressive: boolean,
+): number[] {
+  const near = (r: number) =>
+    available.reduce((b, x) => (Math.abs(x - r) < Math.abs(b - r) ? x : b), 1);
+  const s = near(start);
   if (!progressive || s >= 1) return [s];
-  const mid = snapSpeed((s + 1) / 2);
+  const mid = near((s + 1) / 2);
   return mid - s >= 0.1 - 1e-9 && 1 - mid >= 0.1 - 1e-9 ? [s, mid, 1] : [s, 1];
 }
 
@@ -114,6 +122,10 @@ export class PracticeController {
   private listeners = new Set<() => void>();
   private snap: Snapshot;
   private replaySource: AudioBufferSourceNode | null = null;
+  /** Voice slowed down with Signalsmith Stretch when replaying slower than it was sung. */
+  private replayStretch: AudioNode | null = null;
+  /** Each replay bumps it, so a replay superseded while its stretcher loads stays silent. */
+  private replayToken = 0;
   private hopGuess = 1 / 240;
 
   constructor(song: LoadedSong) {
@@ -144,7 +156,7 @@ export class PracticeController {
       ownGuideWarning: false,
       recordingSeconds: 0,
       loadingRates: null,
-      stretching: false,
+      rendering: null,
       rate: 1,
       version: 0,
     };
@@ -358,29 +370,39 @@ export class PracticeController {
   }
 
   // ---- speed ----
+  /** Speeds offered for this part (see availableSpeeds). */
+  get speeds(): number[] {
+    return availableSpeeds(this.song);
+  }
+
   /** Speeds of successive passes for the current settings (see passRates). */
   plannedRates(loop: boolean): number[] {
     const s = getSettings();
-    return passRates(s.playbackRate, loop && s.progressiveLoop);
+    return passRates(this.speeds, s.playbackRate, loop && s.progressiveLoop);
   }
 
   /** Downloads the slowed tracks needed (progress in the snapshot). False on failure. */
   async prepareRates(rates: readonly number[]): Promise<boolean> {
     const total = bytesForRates(this.song, rates);
-    const stretching = needsStretch(this.song, rates);
+    const rendering = ratesToRender(this.song, rates).length ? 0 : null;
     let loaded = 0;
-    this.set({ loadingRates: total ? { loaded, total } : null, stretching });
+    this.set({ loadingRates: total ? { loaded, total } : null, rendering });
     try {
-      await ensureRates(this.song, rates, (n) => {
-        loaded += n;
-        if (total) this.set({ loadingRates: { loaded, total } });
-      });
+      await ensureRates(
+        this.song,
+        rates,
+        (n) => {
+          loaded += n;
+          if (total) this.set({ loadingRates: { loaded, total } });
+        },
+        (done) => this.set({ rendering: done }),
+      );
       return true;
     } catch (e) {
       this.set({ resultsError: e instanceof Error ? e.message : String(e) });
       return false;
     } finally {
-      this.set({ loadingRates: null, stretching: false });
+      this.set({ loadingRates: null, rendering: null });
     }
   }
 
@@ -546,15 +568,33 @@ export class PracticeController {
    * Replays a region with the recorded voice and the other parts (I06), at the speed the
    * take was sung (pass `segmentId` to pick a loop pass; default: the last one covering it).
    */
-  async replay(from: number, to: number, segmentId?: number, withVoice = true): Promise<void> {
+  async replay(
+    from: number,
+    to: number,
+    segmentId?: number,
+    withVoice = true,
+    /** Replay speed; default: the speed the take was sung at. */
+    replayRate?: number,
+  ): Promise<void> {
     const take = this.lastTake;
     await resumeAudio();
     this.stopReplay();
+    const token = ++this.replayToken;
     const rs = take ? recordedSegment(take.segments, from, segmentId) : null;
-    const rate = rs ? segmentRate(rs) : 1;
+    const sung = rs ? segmentRate(rs) : 1;
+    const rate = replayRate ?? sung;
     // Keep the speeds of the current settings loaded too.
     const keep = new Set([...this.plannedRates(true), rate]);
     if (!(await this.prepareRates([...keep]))) return;
+    // The voice at another speed than sung: stretched live (pitch kept), ready before starting.
+    const stretch =
+      withVoice && take && rs && Math.abs(rate - sung) > 1e-6
+        ? await this.voiceStretchFor(take)
+        : null;
+    if (token !== this.replayToken) {
+      stretch?.disconnect();
+      return;
+    }
     this.set({ mode: "listen" });
     const s = getSettings();
     this.player.setVolumes(0, s.othersVolume, 0);
@@ -570,10 +610,36 @@ export class PracticeController {
       rate,
     });
     this.set({ playing: true });
-    if (withVoice && take && rs) {
+    if (stretch && take && rs) {
+      this.replayStretch = stretch;
+      // Voice buffer time of perf p0 (as in voiceSourceFor), then voice time advances at
+      // rate / sung per second of replay.
+      const cVoice = contextTimeAt(rs, seg.p0) + take.latency;
+      const offset = cVoice - take.firstFrame / take.sampleRate;
+      const speed = rate / sung;
+      const start = offset >= 0 ? seg.c0 : seg.c0 - offset / speed;
+      stretch.schedule({ output: start, input: Math.max(0, offset), rate: speed, active: true });
+    } else if (withVoice && take && rs) {
       const src = this.voiceSourceFor(take, seg, rs);
       if (src) this.replaySource = src;
     }
+  }
+
+  /** A Signalsmith Stretch node loaded with the take's voice, connected at the voice level. */
+  private async voiceStretchFor(
+    take: NonNullable<PracticeController["lastTake"]>,
+  ): Promise<StretchNode> {
+    const node = await SignalsmithStretch(this.ctx, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    });
+    await node.addBuffers([take.pcm.slice()]);
+    const g = this.ctx.createGain();
+    g.gain.value = 1.4 * getSettings().replayVoiceVolume;
+    node.connect(g);
+    g.connect(this.ctx.destination);
+    return node;
   }
 
   private voiceSourceFor(
@@ -599,6 +665,16 @@ export class PracticeController {
   }
 
   stopReplay(): void {
+    if (this.replayStretch) {
+      const n = this.replayStretch as StretchNode;
+      try {
+        n.stop();
+      } catch {
+        // ignore
+      }
+      n.disconnect();
+      this.replayStretch = null;
+    }
     if (this.replaySource) {
       try {
         this.replaySource.stop();

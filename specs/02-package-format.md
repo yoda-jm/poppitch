@@ -9,6 +9,7 @@ explains intent. Every field below is required unless marked optional.
 ```
 out/arrangements/
   index.json                      # catalogue of all packages
+  soundfont/<hash>.sf2            # presets used by the songs' MIDI files (renders in the app)
   <songId>/
     manifest.json                 # metadata, parts, measures, tempo, audio files
     timeline.json                 # notes per part (larger; loaded after the part is chosen)
@@ -17,6 +18,10 @@ out/arrangements/
       full.<ext>                  # every part (listening)
       part-<partId>.<ext>         # this part alone (guide)
       minus-<partId>.<ext>        # everything except this part (accompaniment)
+      slow75-*, slow50-*          # the same at 75 % and 50 % (I10)
+    midi/
+      part-<partId>.mid           # MIDI the part / minus files were rendered from (100 %)
+      minus-<partId>.mid
 ```
 
 The metronome and count-in are synthesized in the browser from the beat grid;
@@ -91,7 +96,12 @@ they are not rendered files.
       "range": { "minMidi": 40, "maxMidi": 59 },
       "hasLyrics": true,
       "hasDivisi": true,
-      "audio": { "part": "audio/part-bass.mp3", "minus": "audio/minus-bass.mp3" }
+      "audio": {
+        "part": "audio/part-bass.mp3",
+        "minus": "audio/minus-bass.mp3",
+        "slow": [{ "rate": 0.75, "part": "…", "minus": "…" }],   // optional (I10)
+        "midi": { "part": "midi/part-bass.mid", "minus": "midi/minus-bass.mid" } // optional
+      }
     }
   ],
   "audio": {
@@ -100,6 +110,9 @@ they are not rendered files.
     "sampleRate": 44100,
     "channels": 1,
     "renderer": { "engine": "fluidsynth", "soundfont": "FluidR3_GM", "voiceProgram": 0 },
+    // optional: how the files were made from the MIDI, so the app renders other speeds
+    // identically (FluidSynth, reverb/chorus off): samples × gain, first trimSamples dropped
+    "synth": { "sampleRate": 44100, "synthGain": 0.5, "gain": 4.6, "trimSamples": 147 },
     "measuredStartOffsetMs": 0.0      // first onset in the encoded file vs timeline, measured by the importer
   }
 }
@@ -182,3 +195,12 @@ Optional file `POPPITCH_OVERRIDES_DIR/<songId>.json`, never committed:
   }
 }
 ```
+
+## Renders in the app (2026-11-12)
+
+`index.json` may carry `"soundfont": { "path": "soundfont/<hash>.sf2", "bytes": n }`: the
+configured sound font reduced to the presets that the published MIDI files use (whole presets,
+rebuilt with the index; older versions removed). With it, a part's `midi` files and the
+manifest's `audio.synth`, the app renders any speed with the same synth (FluidSynth compiled to
+WebAssembly) and gets the published files' sound, level and alignment (checked: same onset to
+the sample, residual −36 dB vs the 75 % MP3, i.e. codec noise).

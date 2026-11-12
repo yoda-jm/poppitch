@@ -17,6 +17,11 @@ interface Props {
   onWork?: (from: number, to: number, okShare: number) => void;
   /** Playback speed the take was sung at (1 = as written). */
   rate?: number;
+  /** Speeds the replays can use (the voice is stretched when it differs from `rate`). */
+  replaySpeeds?: readonly number[];
+  /** Chosen replay speed; null = as sung. */
+  replayRate?: number | null;
+  onReplayRate?: (rate: number | null) => void;
 }
 
 export interface WeakPassage {
@@ -75,6 +80,9 @@ export function ReportView({
   onReplayAll,
   onWork,
   rate = 1,
+  replaySpeeds,
+  replayRate = null,
+  onReplayRate,
 }: Props) {
   const [onlyToWork, setOnlyToWork] = useState(false);
   const byId = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
@@ -169,10 +177,35 @@ export function ReportView({
         )}
         {report.extras.length > 0 && <p>{t("report.extras", { n: report.extras.length })}</p>}
         {rate < 1 && <p className="muted small">{t("report.sungAt", { pct: num(rate * 100) })}</p>}
-        {onReplayAll && (
-          <button className="btn" onClick={onReplayAll}>
-            ▶ {t("report.replayAll")}
-          </button>
+        <div className="row wrap">
+          {onReplayAll && (
+            <button className="btn" onClick={onReplayAll}>
+              ▶ {t("report.replayAll")}
+            </button>
+          )}
+          {onReplayRate && replaySpeeds && replaySpeeds.length > 1 && (
+            <label className="replay-speed small">
+              {t("report.replaySpeed")}{" "}
+              <select
+                value={replayRate === null ? "" : String(replayRate)}
+                onChange={(e) =>
+                  onReplayRate(e.target.value === "" ? null : Number(e.target.value))
+                }
+              >
+                <option value="">{t("report.replayAsSung", { pct: num(rate * 100) })}</option>
+                {replaySpeeds
+                  .filter((r) => Math.abs(r - rate) > 1e-6)
+                  .map((r) => (
+                    <option key={r} value={String(r)}>
+                      {t("practice.speedPct", { pct: num(r * 100) })}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {replayRate !== null && Math.abs(replayRate - rate) > 1e-6 && (
+          <p className="muted small">{t("report.replayStretched")}</p>
         )}
       </section>
 

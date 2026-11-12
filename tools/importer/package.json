@@ -5,9 +5,10 @@
   "license": "GPL-2.0-or-later",
   "type": "module",
   "dependencies": {
-    "@poppitch/schema": "*",
     "@poppitch/core": "*",
+    "@poppitch/schema": "*",
     "fast-xml-parser": "^5.0.0",
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "spessasynth_core": "4.4.2"
   }
 }

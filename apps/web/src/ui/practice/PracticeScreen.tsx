@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { midiName, thresholdsFor } from "@poppitch/core";
-import {
-  SPEED_MAX,
-  SPEED_MIN,
-  SPEED_STEP,
-  loadSong,
-  snapSpeed,
-  type LoadedSong,
-} from "../../audio/loader";
+import { loadSong, snapSpeed, type LoadedSong } from "../../audio/loader";
 import { href } from "../../app/router";
 import { getSettings, updateSettings, useSettings } from "../../app/settings";
 import { approx, num, t } from "../../i18n/i18n";
@@ -322,8 +315,21 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
   };
   const sections = measures.map((x, i) => ({ i, mark: x.rehearsalMark })).filter((x) => x.mark);
   const pct = (r: number) => t("practice.speedPct", { pct: num(r * 100) });
-  const speed = snapSpeed(settings.playbackRate);
-  const setSpeed = (r: number) => updateSettings({ playbackRate: snapSpeed(r) });
+  // Speeds offered for this part, fastest first (every 5 % when it can be rendered here).
+  const speeds = ctrl.speeds;
+  // Replay speed of the report (null = the speed the take was sung at).
+  const [replayRate, setReplayRate] = useState<number | null>(null);
+  const nearest = (r: number) =>
+    speeds.reduce((b, x) => (Math.abs(x - r) < Math.abs(b - r) ? x : b), 1);
+  const speed = nearest(snapSpeed(settings.playbackRate));
+  const speedIdx = speeds.indexOf(speed);
+  const setSpeed = (r: number) => updateSettings({ playbackRate: nearest(r) });
+  /** One step slower (+1) or faster (−1) among the offered speeds. */
+  const stepSpeed = (dir: 1 | -1) => {
+    const cur = speeds.indexOf(nearest(snapSpeed(getSettings().playbackRate)));
+    const j = Math.max(0, Math.min(speeds.length - 1, cur + dir));
+    updateSettings({ playbackRate: speeds[j]! });
+  };
   /** Select the measures covering [a, b] as the practice range, looped. */
   const loopRange = (a: number, b: number) => {
     const fi = Math.max(
@@ -415,7 +421,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     goNext,
     stop: () => ctrl.stop(),
     toggleLoop: () => setLoop((x) => !x),
-    speedBy: (d: number) => setSpeed(snapSpeed(getSettings().playbackRate) + d),
+    stepSpeed,
     playing: snap.playing,
   });
   keys.current = {
@@ -426,7 +432,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     goNext,
     stop: () => ctrl.stop(),
     toggleLoop: () => setLoop((x) => !x),
-    speedBy: (d: number) => setSpeed(snapSpeed(getSettings().playbackRate) + d),
+    stepSpeed,
     playing: snap.playing,
   };
   useEffect(() => {
@@ -449,7 +455,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       else if (e.key === "l" || e.key === "L") {
         if (!k.playing) k.toggleLoop();
       } else if (e.key === "-" || e.key === "+" || e.key === "=") {
-        if (!k.playing) k.speedBy(e.key === "-" ? -SPEED_STEP : SPEED_STEP);
+        if (!k.playing) k.stepSpeed(e.key === "-" ? 1 : -1);
       } else if (e.key === "Escape") {
         if (k.playing) k.stop();
       } else return;
@@ -509,9 +515,12 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       </header>
 
       <div className="p-banners">
-        {snap.stretching && (
+        {snap.rendering !== null && (
           <p className="banner" role="status">
-            {t("practice.stretching", { pct: num(speed * 100) })}
+            {t("practice.rendering", {
+              pct: num(speed * 100),
+              done: num(Math.round(snap.rendering * 100)),
+            })}
           </p>
         )}
         {snap.micError && <MicErrorBanner kind={snap.micError} />}
@@ -658,8 +667,8 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               type="button"
               className="icon-btn"
               aria-label={t("practice.slower")}
-              disabled={snap.playing || speed <= SPEED_MIN}
-              onClick={() => setSpeed(speed - SPEED_STEP)}
+              disabled={snap.playing || speedIdx >= speeds.length - 1}
+              onClick={() => stepSpeed(1)}
             >
               −
             </button>
@@ -677,8 +686,8 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               type="button"
               className="icon-btn"
               aria-label={t("practice.faster")}
-              disabled={snap.playing || speed >= SPEED_MAX}
-              onClick={() => setSpeed(speed + SPEED_STEP)}
+              disabled={snap.playing || speedIdx <= 0}
+              onClick={() => stepSpeed(-1)}
             >
               +
             </button>
@@ -758,8 +767,15 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
                 const n = song.timeline.notes.find((x) => x.id === id);
                 if (n) setScrubNow(Math.max(0, n.startSeconds - 1));
               }}
-              onReplay={(a, b) => void ctrl.replay(a, b, seg.segmentId)}
-              onReplayAll={() => void ctrl.replay(seg.from, seg.to, seg.segmentId)}
+              onReplay={(a, b) =>
+                void ctrl.replay(a, b, seg.segmentId, true, replayRate ?? undefined)
+              }
+              onReplayAll={() =>
+                void ctrl.replay(seg.from, seg.to, seg.segmentId, true, replayRate ?? undefined)
+              }
+              replaySpeeds={speeds}
+              replayRate={replayRate}
+              onReplayRate={setReplayRate}
               rate={seg.rate ?? 1}
               onLoop={loopRange}
               onWork={(a, b, okShare) => {
@@ -850,28 +866,34 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               <label className="speed-slider">
                 <input
                   type="range"
-                  min={SPEED_MIN}
-                  max={SPEED_MAX}
-                  step={SPEED_STEP}
-                  value={speed}
-                  disabled={snap.playing}
+                  min={0}
+                  max={speeds.length - 1}
+                  step={1}
+                  value={speeds.length - 1 - speedIdx}
+                  disabled={snap.playing || speeds.length < 2}
                   aria-valuetext={pct(speed)}
-                  onChange={(e) => setSpeed(Number(e.target.value))}
+                  onChange={(e) =>
+                    updateSettings({
+                      playbackRate: speeds[speeds.length - 1 - Number(e.target.value)]!,
+                    })
+                  }
                 />
                 <output>{pct(speed)}</output>
               </label>
               <div className="row wrap">
-                {[0.5, 0.6, 0.75, 0.9, 1].map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={`btn small${speed === r ? " accent" : ""}`}
-                    disabled={snap.playing}
-                    onClick={() => setSpeed(r)}
-                  >
-                    {pct(r)}
-                  </button>
-                ))}
+                {[0.5, 0.6, 0.75, 0.9, 1]
+                  .filter((r) => speeds.includes(r))
+                  .map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={`btn small${speed === r ? " accent" : ""}`}
+                      disabled={snap.playing}
+                      onClick={() => setSpeed(r)}
+                    >
+                      {pct(r)}
+                    </button>
+                  ))}
               </div>
               <label className="toggle">
                 <input
@@ -886,7 +908,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
                 <p className="small muted">
                   {loop
                     ? t("practice.progressiveHelp", {
-                        list: passRates(speed, true).map(pct).join(" → "),
+                        list: passRates(speeds, speed, true).map(pct).join(" → "),
                       })
                     : t("practice.progressiveNeedsLoop")}
                 </p>

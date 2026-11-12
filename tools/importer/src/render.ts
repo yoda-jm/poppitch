@@ -1,5 +1,5 @@
 /** Audio rendering from the score MIDI (specs/increments/I03). */
-import { readFile, writeFile, stat } from "node:fs/promises";
+import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { decodeWav, encodeWav, firstOnsetSeconds } from "@poppitch/core";
 import type { AudioFile } from "@poppitch/schema";
@@ -38,7 +38,21 @@ export interface RenderOutput {
   failures: string[];
   trimmedMs: number;
   slowRates: number[];
+  /** How to reproduce the published files from the MIDI (renders made in the app). */
+  synth: SynthParams;
+  /** MIDI of each part / minus render at 100 %, relative to the package. */
+  midiFiles: Map<string, string>;
 }
+
+export interface SynthParams {
+  sampleRate: number;
+  synthGain: number;
+  gain: number;
+  trimSamples: number;
+}
+
+/** FluidSynth master gain used for every render (`-g`). */
+export const SYNTH_GAIN = 0.5;
 
 async function renderWav(
   cfg: ImporterConfig,
@@ -56,7 +70,7 @@ async function renderWav(
       "-C",
       "0",
       "-g",
-      "0.5",
+      String(SYNTH_GAIN),
       "-r",
       String(SAMPLE_RATE),
       "-T",
@@ -108,6 +122,80 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Prom
  * Renders `full` plus a solo and a minus file per singable part. One common gain for
  * the whole song so that part + minus = full (I03 pipeline step 3).
  */
+/** The renders of a song: the full mix, and for each singable part the part and the rest. */
+export function renderJobs(
+  allTracks: number[],
+  singableTracks: Map<string, number[]>,
+): RenderJob[] {
+  const jobs: RenderJob[] = [{ name: "full", keepTracks: new Set(allTracks) }];
+  for (const [id, tracks] of singableTracks) {
+    jobs.push({ name: `part-${id}`, keepTracks: new Set(tracks) });
+    jobs.push({
+      name: `minus-${id}`,
+      keepTracks: new Set(allTracks.filter((t) => !tracks.includes(t))),
+    });
+  }
+  return jobs;
+}
+
+/** Publishes the 100 % MIDI of every part / minus render under `midi/` (renders in the app). */
+async function writeMidis(
+  midi: Uint8Array,
+  jobs: readonly RenderJob[],
+  allSingableTracks: Set<number>,
+  program: number,
+  outDir: string,
+): Promise<Map<string, string>> {
+  await mkdir(join(outDir, "midi"), { recursive: true });
+  const files = new Map<string, string>();
+  for (const j of jobs) {
+    if (j.name === "full") continue;
+    const rel = `midi/${j.name}.mid`;
+    await writeFile(join(outDir, rel), rewriteMidi(midi, j.keepTracks, allSingableTracks, program));
+    files.set(j.name, rel);
+  }
+  return files;
+}
+
+/**
+ * For a package whose audio is reused (--keep-audio): the MIDI files and the synth parameters,
+ * from one render of the full mix (same gain; trim from its render latency).
+ */
+export async function renderParams(
+  cfg: ImporterConfig,
+  midi: Uint8Array,
+  workDir: string,
+  outDir: string,
+  allTracks: number[],
+  singableTracks: Map<string, number[]>,
+  allSingableTracks: Set<number>,
+): Promise<{ synth: SynthParams; midiFiles: Map<string, string> }> {
+  const jobs = renderJobs(allTracks, singableTracks);
+  const midiFiles = await writeMidis(midi, jobs, allSingableTracks, cfg.voiceProgram, outDir);
+  const mid = join(workDir, "full.mid");
+  await writeFile(mid, rewriteMidi(midi, new Set(allTracks), allSingableTracks, cfg.voiceProgram));
+  const full = await renderWav(cfg, mid, join(workDir, "full.raw.wav"));
+  let peak = 0;
+  for (const v of full) peak = Math.max(peak, Math.abs(v));
+  const gain = peak > 0 ? Math.pow(10, -1 / 20) / peak : 1;
+  const parsed = parseMidi(midi);
+  const tmap = new TempoMap(parsed.tempos, parsed.division);
+  let first = Infinity;
+  for (const t of allTracks)
+    for (const n of parsed.tracks[t]?.notes ?? []) first = Math.min(first, n.tick);
+  let trim = 0;
+  if (Number.isFinite(first)) {
+    const exp = tmap.seconds(first);
+    let i = 0;
+    while (i < full.length && Math.abs(full[i]! * gain) <= 1e-3) i++;
+    if (i < full.length) trim = Math.max(0, Math.round((i / SAMPLE_RATE - exp) * SAMPLE_RATE));
+  }
+  return {
+    synth: { sampleRate: SAMPLE_RATE, synthGain: SYNTH_GAIN, gain, trimSamples: trim },
+    midiFiles,
+  };
+}
+
 export async function renderSong(
   cfg: ImporterConfig,
   midi: Uint8Array,
@@ -117,15 +205,9 @@ export async function renderSong(
   singableTracks: Map<string, number[]>,
   allSingableTracks: Set<number>,
 ): Promise<RenderOutput> {
-  const jobs: RenderJob[] = [{ name: "full", keepTracks: new Set(allTracks) }];
-  for (const [id, tracks] of singableTracks) {
-    jobs.push({ name: `part-${id}`, keepTracks: new Set(tracks) });
-    jobs.push({
-      name: `minus-${id}`,
-      keepTracks: new Set(allTracks.filter((t) => !tracks.includes(t))),
-    });
-  }
+  const jobs = renderJobs(allTracks, singableTracks);
   const raw = new Map<string, Float32Array>();
+  const midiFiles = await writeMidis(midi, jobs, allSingableTracks, cfg.voiceProgram, outDir);
   await pool(jobs, 3, async (j) => {
     const mid = join(workDir, `${j.name}.mid`);
     await writeFile(mid, rewriteMidi(midi, j.keepTracks, allSingableTracks, cfg.voiceProgram));
@@ -263,6 +345,8 @@ export async function renderSong(
   checks.sort((a, b) => a.name.localeCompare(b.name));
   return {
     slowRates: [...SLOW_RATES],
+    synth: { sampleRate: SAMPLE_RATE, synthGain: SYNTH_GAIN, gain, trimSamples: trim },
+    midiFiles,
     files,
     durationSeconds: (length - trim) / SAMPLE_RATE,
     checks,

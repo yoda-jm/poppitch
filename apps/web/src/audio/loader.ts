@@ -10,7 +10,7 @@ import {
 } from "@poppitch/schema";
 import { firstOnsetSeconds } from "@poppitch/core";
 import { ARRANGEMENTS_BASE } from "../app/config";
-import type { StretchOut, StretchRequest } from "../workers/protocol";
+import { canRenderMidi, renderPartAt } from "./synth";
 import { getAudioContext } from "./context";
 
 export async function fetchIndex(): Promise<Index> {
@@ -131,14 +131,20 @@ export function renderedRates(song: LoadedSong): number[] {
 }
 
 /**
- * Track set a speed is made from: its own render when there is one, otherwise the closest
- * render (fewest stretching artefacts), stretched here.
+ * Speeds offered for this part, fastest first: every step from 100 to 50 % when the package
+ * has the MIDI to render them here, otherwise only the published renders.
  */
-export function sourceRate(song: LoadedSong, rate: number): number {
-  const rendered = renderedRates(song);
-  if (rendered.some((r) => Math.abs(r - rate) < 1e-6)) return rate;
-  return rendered.reduce((best, r) =>
-    Math.abs(Math.log(r / rate)) < Math.abs(Math.log(best / rate)) ? r : best,
+export function availableSpeeds(song: LoadedSong): number[] {
+  if (!canRenderMidi(song.manifest, song.partId)) return renderedRates(song);
+  const out: number[] = [];
+  for (let r = SPEED_MAX; r >= SPEED_MIN - 1e-9; r -= SPEED_STEP) out.push(snapSpeed(r));
+  return out;
+}
+
+/** Closest offered speed (for a setting chosen on another song). */
+export function nearestSpeed(song: LoadedSong, r: number): number {
+  return availableSpeeds(song).reduce((best, x) =>
+    Math.abs(x - r) < Math.abs(best - r) ? x : best,
   );
 }
 
@@ -147,100 +153,60 @@ function slowFile(song: LoadedSong, rate: number) {
   return part?.audio?.slow?.find((x) => Math.abs(x.rate - rate) < 1e-6) ?? null;
 }
 
-/** Bytes still to download to play at these rates. */
+/** Bytes still to download to play at these rates (published slowed renders). */
 export function bytesForRates(song: LoadedSong, rates: readonly number[]): number {
   let n = 0;
-  const seen = new Set<number>();
   for (const r of rates) {
     if (r === 1 || song.slow.has(r)) continue;
-    const src = sourceRate(song, r);
-    if (src === 1 || song.slow.has(src) || seen.has(src)) continue;
-    seen.add(src);
-    const s = slowFile(song, src);
+    const s = slowFile(song, r);
     if (s) n += s.part.bytes + s.minus.bytes;
   }
   return n;
 }
 
-/** Whether playing at these rates needs some stretching first. */
-export function needsStretch(song: LoadedSong, rates: readonly number[]): boolean {
-  return rates.some((r) => r !== 1 && !song.slow.has(r) && sourceRate(song, r) !== r);
-}
-
-const channels = (b: AudioBuffer) =>
-  Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).slice());
-
-/** Slows `src` (played at `srcRate`) down or up to `rate` in a worker, pitch kept. */
-async function stretchTracks(
-  src: { part: LoadedTrack; minus: LoadedTrack },
-  srcRate: number,
-  rate: number,
-): Promise<{ part: LoadedTrack; minus: LoadedTrack }> {
-  const ctx = getAudioContext();
-  const factor = srcRate / rate;
-  const sampleRate = src.part.buffer.sampleRate;
-  const req: StretchRequest = {
-    part: channels(src.part.buffer),
-    minus: channels(src.minus.buffer),
-    sampleRate,
-    factor,
-  };
-  const worker = new Worker(new URL("../workers/stretch.worker.ts", import.meta.url), {
-    type: "module",
-  });
-  try {
-    const res = await new Promise<StretchOut>((resolve, reject) => {
-      worker.onmessage = (e: MessageEvent<StretchOut>) => resolve(e.data);
-      worker.onerror = (e) => reject(new Error(e.message || "stretch worker failed"));
-      worker.postMessage(
-        req,
-        [...req.part, ...req.minus].map((c) => c.buffer),
-      );
-    });
-    if (res.type === "error") throw new Error(res.message);
-    // Audio time = performance time / rate: the decoder offset scales with the stretch.
-    const track = (chs: Float32Array[], from: LoadedTrack): LoadedTrack => {
-      const b = ctx.createBuffer(chs.length, chs[0]!.length, sampleRate);
-      chs.forEach((c, i) => b.getChannelData(i).set(c));
-      return { buffer: b, offset: from.offset * factor, measuredOffsetMs: from.measuredOffsetMs };
-    };
-    return { part: track(res.part, src.part), minus: track(res.minus, src.minus) };
-  } finally {
-    worker.terminate();
-  }
+/** Rates among these that must be rendered here from the MIDI (no published file). */
+export function ratesToRender(song: LoadedSong, rates: readonly number[]): number[] {
+  return rates.filter((r) => r !== 1 && !song.slow.has(r) && !slowFile(song, r));
 }
 
 /**
- * Makes the tracks for these rates ready (1 is always loaded): downloads the slowed renders
- * needed and stretches the speeds that have none. Keeps only the rates asked for, to bound
- * memory (decoded audio is large on phones).
+ * Makes the tracks for these rates ready (1 is always loaded): downloads the published slowed
+ * renders, and renders the other speeds here from the MIDI. Keeps only the rates asked for, to
+ * bound memory (decoded audio is large on phones).
  */
 export async function ensureRates(
   song: LoadedSong,
   rates: readonly number[],
   onBytes: (n: number) => void,
+  onRender?: (done: number) => void,
 ): Promise<void> {
   for (const r of [...song.slow.keys()]) if (!rates.includes(r)) song.slow.delete(r);
-  // Downloaded renders used only as a source for stretching, dropped afterwards.
-  const sources = new Map<number, { part: LoadedTrack; minus: LoadedTrack }>();
-  const load = async (rate: number) => {
-    if (rate === 1) return { part: song.part, minus: song.minus };
-    const have = song.slow.get(rate) ?? sources.get(rate);
-    if (have) return have;
-    const s = slowFile(song, rate);
-    if (!s) throw new Error(`No ${Math.round(rate * 100)}% version for this part`);
-    const [p, m] = await Promise.all([
-      loadTrack(song.manifest, s.part, onBytes),
-      loadTrack(song.manifest, s.minus, onBytes),
-    ]);
-    sources.set(rate, { part: p, minus: m });
-    return { part: p, minus: m };
-  };
+  const todo = ratesToRender(song, rates);
   for (const r of rates) {
     if (r === 1 || song.slow.has(r)) continue;
-    const src = sourceRate(song, r);
-    const tracks = await load(src);
-    song.slow.set(r, src === r ? tracks : await stretchTracks(tracks, src, r));
+    const s = slowFile(song, r);
+    if (s) {
+      const [p, m] = await Promise.all([
+        loadTrack(song.manifest, s.part, onBytes),
+        loadTrack(song.manifest, s.minus, onBytes),
+      ]);
+      song.slow.set(r, { part: p, minus: m });
+      continue;
+    }
+    if (!canRenderMidi(song.manifest, song.partId))
+      throw new Error(`No ${Math.round(r * 100)}% version for this part`);
+    const k = todo.indexOf(r);
+    const out = await renderPartAt(song.manifest, song.partId, r, (d) =>
+      onRender?.((k + d) / todo.length),
+    );
+    const ctx = getAudioContext();
+    const track = (x: Float32Array): LoadedTrack => {
+      const b = ctx.createBuffer(1, x.length, out.sampleRate);
+      b.getChannelData(0).set(x);
+      // Rendered from the MIDI with the importer's trim: aligned by construction.
+      return { buffer: b, offset: 0, measuredOffsetMs: null };
+    };
+    song.slow.set(r, { part: track(out.part), minus: track(out.minus) });
   }
 }
 

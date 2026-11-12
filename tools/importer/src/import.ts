@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { BasicMIDI, SoundBankLoader } from "spessasynth_core";
 import {
   IndexSchema,
   ManifestSchema,
@@ -20,7 +21,14 @@ import { parseMidi } from "./midi";
 import { parseMpos } from "./mpos";
 import { exportScore } from "./mscore";
 import { parseMusicXml } from "./musicxml";
-import { fluidsynthVersion, renderSong, SAMPLE_RATE, slowName, type RenderOutput } from "./render";
+import {
+  fluidsynthVersion,
+  renderParams,
+  renderSong,
+  SAMPLE_RATE,
+  slowName,
+  type RenderOutput,
+} from "./render";
 
 export const IMPORTER_VERSION = "0.1.0";
 
@@ -128,8 +136,10 @@ export async function importScore(
         "The score has D.S./D.C. jumps that MuseScore does not restore from MusicXML; import the .mscz to unroll them",
       );
     }
-    const report: BuildReport & { render?: Omit<RenderOutput, "files">; audioReused?: boolean } =
-      b.report;
+    const report: BuildReport & {
+      render?: Omit<RenderOutput, "files" | "midiFiles">;
+      audioReused?: boolean;
+    } = b.report;
     // Another score with the same title already owns this id: use the file name instead.
     const fileKey = slugify(cleanFileTitle(fileBase));
     if (
@@ -168,8 +178,25 @@ export async function importScore(
         // Hard links: the old package keeps its files until the new one replaces it.
         const from = join(cfg.arrangementsDir, b.id, "audio");
         for (const f of await readdir(from)) await link(join(from, f), join(tmpDir, "audio", f));
-        audio = prev.audio;
-        for (const p of prev.parts) if (p.audio) partAudio.set(p.id, p.audio);
+        const params = await renderParams(
+          cfg,
+          ex.midi,
+          ex.dir,
+          tmpDir,
+          allTracks,
+          singable,
+          singableTracks,
+        );
+        audio = prev.audio ? { ...prev.audio, synth: params.synth } : null;
+        for (const p of prev.parts)
+          if (p.audio)
+            partAudio.set(p.id, {
+              ...p.audio,
+              midi: {
+                part: params.midiFiles.get(`part-${p.id}`)!,
+                minus: params.midiFiles.get(`minus-${p.id}`)!,
+              },
+            });
         duration = prev.durationSeconds;
         report.audioReused = true;
       }
@@ -177,7 +204,7 @@ export async function importScore(
         ? null
         : await renderSong(cfg, ex.midi, ex.dir, tmpDir, allTracks, singable, singableTracks);
       if (r) {
-        const { files, ...rest } = r;
+        const { files, midiFiles, ...rest } = r;
         report.render = rest;
         for (const f of r.failures) {
           if (f.includes("onset") && !opts.allowOffset) report.errors.push(f);
@@ -194,6 +221,7 @@ export async function importScore(
             soundfont: basename(cfg.soundfont).replace(/\.(sf2|sf3)$/i, ""),
             voiceProgram: cfg.voiceProgram,
           },
+          synth: r.synth,
         };
         for (const id of singable.keys()) {
           partAudio.set(id, {
@@ -204,6 +232,7 @@ export async function importScore(
               part: files.get(slowName(rate, `part-${id}`))!,
               minus: files.get(slowName(rate, `minus-${id}`))!,
             })),
+            midi: { part: midiFiles.get(`part-${id}`)!, minus: midiFiles.get(`minus-${id}`)! },
           });
         }
       }
@@ -272,17 +301,53 @@ export async function importScore(
   }
 }
 
+const toArrayBuffer = (b: Uint8Array): ArrayBuffer =>
+  b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+
+/**
+ * Sound font for renders made in the app: the configured one, keeping only the presets that
+ * the published MIDI files use (whole presets, so any song re-rendered keeps the same sound).
+ * Written under `soundfont/<hash>.sf2`; older versions are removed.
+ */
+async function buildSoundfont(
+  cfg: ImporterConfig,
+  midiPaths: string[],
+): Promise<Index["soundfont"]> {
+  const dir = join(cfg.arrangementsDir, "soundfont");
+  if (!midiPaths.length || !existsSync(cfg.soundfont)) return undefined;
+  const bank = SoundBankLoader.fromArrayBuffer(toArrayBuffer(await readFile(cfg.soundfont)));
+  const used = new Set<unknown>();
+  for (const p of midiPaths) {
+    const midi = BasicMIDI.fromArrayBuffer(toArrayBuffer(await readFile(p)), basename(p));
+    for (const preset of midi.getUsedProgramsAndKeys(bank).keys()) used.add(preset);
+  }
+  for (const preset of [...bank.presets]) if (!used.has(preset)) bank.deletePreset(preset);
+  bank.removeUnusedElements();
+  const data = new Uint8Array(bank.writeSF2());
+  const name = `${sha256(data).slice(0, 16)}.sf2`;
+  await mkdir(dir, { recursive: true });
+  for (const f of await readdir(dir)) if (f !== name) await rm(join(dir, f), { force: true });
+  if (!existsSync(join(dir, name))) await writeFile(join(dir, name), data);
+  return { path: `soundfont/${name}`, bytes: data.byteLength };
+}
+
 /** Rebuilds index.json from every package's manifest (I02 step 10). */
 export async function rebuildIndex(cfg: ImporterConfig): Promise<Index> {
   await mkdir(cfg.arrangementsDir, { recursive: true });
   const songs: Index["songs"] = [];
+  const midiPaths: string[] = [];
   for (const d of await readdir(cfg.arrangementsDir, { withFileTypes: true })) {
-    if (!d.isDirectory() || d.name.startsWith(".")) continue;
+    if (!d.isDirectory() || d.name.startsWith(".") || d.name === "soundfont") continue;
     const mp = join(cfg.arrangementsDir, d.name, "manifest.json");
     if (!existsSync(mp)) continue;
     const m = parseOrThrow(ManifestSchema, JSON.parse(await readFile(mp, "utf8")), mp);
     const tl = join(cfg.arrangementsDir, d.name, "timeline.json");
     const tlBytes = existsSync(tl) ? (await readFile(tl)).length : 0;
+    for (const p of m.parts)
+      if (p.audio?.midi)
+        for (const f of [p.audio.midi.part, p.audio.midi.minus])
+          if (existsSync(join(cfg.arrangementsDir, d.name, f)))
+            midiPaths.push(join(cfg.arrangementsDir, d.name, f));
     const audioBytes =
       (m.audio?.full.bytes ?? 0) +
       m.parts.reduce((s, p) => s + (p.audio ? p.audio.part.bytes + p.audio.minus.bytes : 0), 0);
@@ -296,10 +361,12 @@ export async function rebuildIndex(cfg: ImporterConfig): Promise<Index> {
     });
   }
   songs.sort((a, b) => a.title.localeCompare(b.title, "fr"));
+  const soundfont = await buildSoundfont(cfg, midiPaths);
   const index: Index = {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
     songs,
+    ...(soundfont ? { soundfont } : {}),
   };
   parseOrThrow(IndexSchema, index, "index");
   await writeFile(join(cfg.arrangementsDir, "index.json"), JSON.stringify(index, null, 1));

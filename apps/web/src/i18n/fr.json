@@ -328,6 +328,9 @@
   "practice.faster": "Accélérer",
   "practice.speedReset": "Revenir à 100 %",
   "practice.speedValue": "Vitesse : {pct} % (revenir à 100 %)",
-  "practice.stretching": "Préparation de la version à {pct} %…",
-  "practice.speedHelp": "La hauteur des notes ne change pas. Les vitesses sans version préparée sont calculées sur ton appareil (quelques secondes la première fois)."
+  "practice.speedHelp": "La hauteur des notes ne change pas : chaque vitesse est rejouée depuis la partition, avec le même piano. Une vitesse nouvelle se prépare en quelques secondes sur ton appareil.",
+  "practice.rendering": "Préparation de la version à {pct} % sur ton appareil… {done} %",
+  "report.replaySpeed": "Réécouter à",
+  "report.replayAsSung": "la vitesse chantée ({pct} %)",
+  "report.replayStretched": "Ta voix est ralentie ou accélérée sans changer sa hauteur ; l'accompagnement est rejoué à cette vitesse depuis la partition."
 }

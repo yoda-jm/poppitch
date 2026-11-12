@@ -26,8 +26,9 @@ test.describe("75 %", () => {
 
 test.describe("60 %", () => {
   test.beforeEach(async ({ page }) => initSettings(page, { playbackRate: 0.6 }));
-  test("check at 60 %: a speed without a render is stretched and still in tune", async ({ page }) =>
-    checkAt(page, 60));
+  test("check at 60 %: a speed without a published file is rendered from the MIDI and still in tune", async ({
+    page,
+  }) => checkAt(page, 60));
 });
 
 test("speed stepper changes the speed by 5 %", async ({ page }) => {

@@ -63,16 +63,3 @@ export type AnalyzeOut =
   | { type: "progress"; done: number }
   | { type: "result"; segments: SegmentAnalysis[] }
   | { type: "error"; message: string };
-
-/** Main thread → stretch worker: the part's tracks (one array per channel). */
-export interface StretchRequest {
-  part: Float32Array[];
-  minus: Float32Array[];
-  sampleRate: number;
-  /** Output duration / input duration (> 1 = slower). */
-  factor: number;
-}
-
-export type StretchOut =
-  | { type: "result"; part: Float32Array[]; minus: Float32Array[] }
-  | { type: "error"; message: string };

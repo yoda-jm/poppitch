@@ -68,6 +68,23 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
     expect(m.audio?.full.path).toBe("audio/full.mp3");
     expect(existsSync(join(out, r.id, m.parts[0]!.audio!.part.path))).toBe(true);
     expect(m.beats.filter((b) => b.downbeat)).toHaveLength(4);
+    // In-app renders: MIDI of part and minus, and how the published files were made from them.
+    const midi = m.parts[0]!.audio!.midi!;
+    expect(existsSync(join(out, r.id, midi.part))).toBe(true);
+    expect(existsSync(join(out, r.id, midi.minus))).toBe(true);
+    expect(m.audio?.synth).toMatchObject({ sampleRate: 44100, synthGain: 0.5 });
+    expect(m.audio!.synth!.gain).toBeGreaterThan(0);
+    // --keep-audio reuses the audio but still publishes MIDI and synth parameters.
+    const k = await importScore(cfg(), join(FIX, "basic-satb.musicxml"), {
+      audio: true,
+      allowOffset: false,
+      keepAudio: true,
+    });
+    const { m: mk } = await load(k.id);
+    expect(mk.parts[0]!.audio!.midi).toEqual(midi);
+    // Trim from the full mix's latency only (vs the median of all renders): within 0.5 ms.
+    expect(Math.abs(mk.audio!.synth!.trimSamples - m.audio!.synth!.trimSamples)).toBeLessThan(22);
+    expect(mk.audio!.synth!.gain).toBeCloseTo(m.audio!.synth!.gain, 6);
   });
 
   it("repeat-volta: unrolled order and verse 2 on the second pass", async (ctx) => {
@@ -205,6 +222,10 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
     if (!hasMscore) ctx.skip();
     const idx = await rebuildIndex(cfg());
     expect(idx.songs.length).toBeGreaterThan(3);
+    // Sound font with the presets the published MIDI files use, far smaller than the source.
+    expect(idx.soundfont?.path).toMatch(/^soundfont\/[0-9a-f]{16}\.sf2$/);
+    expect(existsSync(join(out, idx.soundfont!.path))).toBe(true);
+    expect(idx.soundfont!.bytes).toBeLessThan(40e6);
   });
 });
 

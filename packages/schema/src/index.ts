@@ -62,6 +62,11 @@ export const PartSchema = z.object({
           }),
         )
         .optional(),
+      /**
+       * MIDI of the part and of the rest (as rendered at 100 %), so the app can render any
+       * speed itself (with `audio.synth` and the index sound font). Optional: older packages.
+       */
+      midi: z.object({ part: z.string().min(1), minus: z.string().min(1) }).optional(),
     })
     .nullable(),
 });
@@ -97,6 +102,19 @@ export const ManifestSchema = z.object({
         soundfont: z.string(),
         voiceProgram: z.number().int(),
       }),
+      /**
+       * How the importer turned the synth output into the published files, for renders made
+       * in the app: samples × gain, the first `trimSamples` dropped (render latency), at
+       * `sampleRate`, FluidSynth with reverb and chorus off and `synthGain`.
+       */
+      synth: z
+        .object({
+          sampleRate: z.number().int().positive(),
+          synthGain: z.number().positive(),
+          gain: z.number().positive(),
+          trimSamples: z.number().int().nonnegative(),
+        })
+        .optional(),
     })
     .nullable(),
 });
@@ -180,6 +198,8 @@ export const IndexSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   generatedAt: z.string(),
   songs: z.array(IndexEntrySchema),
+  /** Sound font with every preset the songs' MIDI files use (renders made in the app). */
+  soundfont: z.object({ path: z.string().min(1), bytes: z.number().int().positive() }).optional(),
 });
 export type Index = z.infer<typeof IndexSchema>;
 

@@ -98,6 +98,8 @@ interface Palette {
   keyBlack: string;
   keyEdge: string;
   keyLabel: string;
+  /** Outline of target notes (empty: none). */
+  noteStroke: string;
 }
 
 function readPalette(el: HTMLElement): Palette {
@@ -124,6 +126,7 @@ function readPalette(el: HTMLElement): Palette {
     keyBlack: v("--hw-key-black", "#1b1530"),
     keyEdge: v("--hw-key-edge", "rgba(20,15,38,0.55)"),
     keyLabel: v("--hw-key-label", "#4a3f6b"),
+    noteStroke: v("--hw-note-stroke", ""),
   };
 }
 
@@ -448,6 +451,12 @@ export class Highway {
             ctx.fillStyle = p.targetLit;
             ctx.fill();
             ctx.restore();
+          }
+          if (p.noteStroke) {
+            roundRect(ctx, xa, y - bh / 2, xb - xa, bh, bh / 2);
+            ctx.strokeStyle = p.noteStroke;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
           }
           if (marker) this.drawMarker(marker, xa, xb, y, bh, n, s, xOf);
           if (s.selectedNoteId === n.id) {

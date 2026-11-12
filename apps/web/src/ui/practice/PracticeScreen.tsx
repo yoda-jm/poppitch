@@ -653,7 +653,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           )}
         </div>
         <div className="t-group t-right">
-          <div className="stepper" role="group" aria-label={t("practice.speed")}>
+          <div className="speed-stepper" role="group" aria-label={t("practice.speed")}>
             <button
               type="button"
               className="icon-btn"

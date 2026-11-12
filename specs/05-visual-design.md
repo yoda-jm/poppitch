@@ -123,3 +123,14 @@ pitch curve):
 The same highway is used to review a take: scrubbing instead of playback,
 the recorded trace drawn over the targets, per-note markers (attack arrow,
 convergence tick, status icon) that open the note's details on tap.
+
+## Theme (2026-11-12)
+
+Same visual language as the sibling app PopCall: paper background (`#fffdf7`)
+with a pink dot grid, ink (`#16161d`) outlines of 2–3 px and hard offset
+shadows (4 px), pink accent `#ff3d9a`, yellow `#ffd21e`, green `#58c93a`, heavy
+uppercase titles (Arial Black). Light only. The highway follows it: paper
+lanes, yellow target notes outlined in ink (`--hw-note-stroke`), green fill for
+the in-tune share, pink playhead; trace colours stay distinct (green in tune,
+orange sharp, blue flat). Layout and interactions are unchanged.
+`config.json` colours, when present, still override `--accent` / `--target`.

@@ -25,27 +25,13 @@
   --hw-ok: #7cf0b4;
   --hw-warn: #ffb35c;
   --hw-loop: rgba(255, 111, 174, 0.1);
-  color-scheme: light dark;
+  color-scheme: light;
   font-family:
     system-ui,
     -apple-system,
     "Segoe UI",
     Roboto,
     sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #110c1f;
-    --surface: #1c1530;
-    --surface-2: #261d40;
-    --text: #f3eefc;
-    --muted: #a99fc2;
-    --border: #33284f;
-    --ok: #6fe3a8;
-    --warn: #ffbf6b;
-    --danger: #ff7d9c;
-  }
 }
 
 * {
@@ -695,7 +681,7 @@ progress {
   cursor: default;
 }
 /* Speed stepper in the transport: − 80 % + */
-.stepper {
+.speed-stepper {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -703,7 +689,7 @@ progress {
   border-radius: 999px;
   background: color-mix(in srgb, var(--hw-text) 8%, transparent);
 }
-.stepper .icon-btn {
+.speed-stepper .icon-btn {
   width: 34px;
   height: 34px;
   border-radius: 999px;
@@ -1143,4 +1129,456 @@ table.diag td {
   .screen {
     padding: 1.5rem;
   }
+}
+
+/* ==== PopCall theme (2026-11-12): paper with pink dots, ink outlines, hard offset shadows,
+   pink / yellow / green, heavy uppercase titles. Layout and behaviour unchanged. ==== */
+:root {
+  --ink: #16161d;
+  --paper: #fffdf7;
+  --pink: #ff3d9a;
+  --yellow: #ffd21e;
+  --green: #58c93a;
+  --red: #ec2f2f;
+  --logo-red: #ff1616;
+  --font-title: "Arial Black", "Arial Narrow Bold", Impact, system-ui, sans-serif;
+  --shadow: 4px 4px 0 var(--ink);
+  --shadow-sm: 3px 3px 0 var(--ink);
+  --shadow-xs: 2px 2px 0 var(--ink);
+
+  --accent: var(--pink);
+  --target: var(--yellow);
+  --bg: var(--paper);
+  --surface: #ffffff;
+  --surface-2: #fff4c2;
+  --text: var(--ink);
+  --muted: #6a6a7c;
+  --border: rgba(22, 22, 29, 0.18);
+  --ok: #1f8a00;
+  --warn: #a5730a;
+  --danger: var(--red);
+  --focus: var(--pink);
+  --radius: 16px;
+
+  /* Highway on paper: yellow notes outlined in ink, pink playhead. */
+  --hw-bg0: var(--paper);
+  --hw-bg1: #ffffff;
+  --hw-line: rgba(22, 22, 29, 0.09);
+  --hw-line-strong: rgba(22, 22, 29, 0.4);
+  --hw-text: var(--ink);
+  --hw-text-dim: #6a6a7c;
+  --hw-target-lit: var(--green);
+  --hw-note-stroke: var(--ink);
+  --hw-sharp: #e8590c;
+  --hw-flat: #2f6bff;
+  --hw-ok: #1f9d00;
+  --hw-warn: #e8590c;
+  --hw-loop: rgba(255, 61, 154, 0.09);
+  --hw-lane-white: rgba(255, 255, 255, 0);
+  --hw-lane-black: rgba(255, 61, 154, 0.06);
+  --hw-key-white: #ffffff;
+  --hw-key-black: var(--ink);
+  --hw-key-edge: var(--ink);
+  --hw-key-label: var(--ink);
+}
+body {
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(255, 61, 154, 0.14) 1.6px, transparent 1.7px);
+  background-size: 20px 20px;
+}
+h1,
+h2,
+.panel-head h2 {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.brand {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: none;
+  color: var(--logo-red);
+  -webkit-text-stroke: 1px var(--ink);
+  text-shadow: 2px 2px 0 var(--ink);
+}
+a {
+  color: #d10a72;
+}
+.app-head {
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+/* Cards, buttons, chips, fields */
+.card {
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.card.error,
+.banner.error {
+  border-color: var(--ink);
+  background: #ffdbe6;
+}
+.btn {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  color: var(--ink);
+  border-radius: 11px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+.btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.btn.accent {
+  background: var(--pink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.btn.ghost {
+  background: #fff;
+}
+.btn.danger {
+  background: #fff;
+  border-color: var(--ink);
+  color: var(--red);
+}
+.btn.small {
+  box-shadow: var(--shadow-xs);
+}
+.chip {
+  background: #fff;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+.chip.selected {
+  background: var(--yellow);
+  border-color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+.chip.st-ok {
+  border-color: var(--ink);
+  background: #e4f7dc;
+}
+.chip.st-toWork,
+.chip.st-missed {
+  border-color: var(--ink);
+  border-width: 2px;
+  background: #fff4c2;
+}
+.chip.st-uncertain {
+  border-style: dashed;
+  box-shadow: none;
+}
+.badge {
+  border: 2px solid var(--ink);
+  font-weight: 800;
+  color: var(--ink);
+}
+.badge.st-ok {
+  border-color: var(--ink);
+  background: var(--green);
+  color: #0a2e00;
+}
+.badge.st-toWork,
+.badge.st-missed {
+  border-color: var(--ink);
+  background: var(--yellow);
+  color: #5a4600;
+}
+.banner {
+  background: #fff4c2;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xs);
+  font-weight: 600;
+}
+.banner.warn {
+  border-color: var(--ink);
+  background: #ffe08a;
+}
+select,
+input[type="search"],
+.send-card textarea {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 11px;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--pink);
+  outline-offset: 1px;
+}
+.toggle input,
+.slider input,
+.speed-slider input,
+.range-setting input,
+progress {
+  accent-color: var(--pink);
+}
+
+/* Navigation */
+.bottom-nav {
+  background: #fff;
+  border-top: 3px solid var(--ink);
+}
+.bottom-nav a {
+  color: var(--ink);
+  font-weight: 700;
+  border: 2px solid transparent;
+}
+.bottom-nav a[aria-current="page"] {
+  color: var(--ink);
+  background: var(--yellow);
+  border-color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+@media (min-width: 900px) {
+  .app-head {
+    background: color-mix(in srgb, var(--paper) 92%, transparent);
+  }
+  .bottom-nav {
+    background: transparent;
+    border: 0;
+  }
+}
+
+/* Songs */
+.song-list .card:hover {
+  border-color: var(--ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.song.recent {
+  border-color: var(--ink);
+  background: #fff4c2;
+}
+.song-name {
+  font-weight: 800;
+}
+.search {
+  box-shadow: var(--shadow-sm);
+}
+
+/* Practice: same layout, paper stage framed in ink */
+.practice {
+  background: var(--paper);
+  color: var(--ink);
+}
+.p-top {
+  background: #fff;
+  border-bottom: 3px solid var(--ink);
+}
+.p-title .song-title {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.p-title .meta {
+  color: var(--muted);
+  font-weight: 600;
+}
+.pill {
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-weight: 800;
+}
+.p-banners .banner {
+  background: #fff4c2;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.lyric-line {
+  color: var(--ink);
+  font-weight: 700;
+}
+.icon-btn {
+  color: var(--ink);
+  border-radius: 11px;
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--yellow);
+}
+.btn.on-dark {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.mic-on {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+.mic-on .dot,
+.rec-dot {
+  background: var(--red);
+}
+.rec {
+  color: var(--red);
+}
+.timeline {
+  background: var(--paper);
+  border-top: 3px solid var(--ink);
+}
+.tl-track {
+  background: #fff;
+  border: 2px solid var(--ink);
+}
+.tl-mark {
+  border-left: 1.5px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+.tl-range,
+.tl-range.whole {
+  background: color-mix(in srgb, var(--yellow) 45%, transparent);
+  box-shadow: none;
+}
+.tl-range.loop {
+  background: color-mix(in srgb, var(--pink) 30%, transparent);
+  box-shadow: inset 0 0 0 2px var(--pink);
+}
+.tl-head {
+  width: 3px;
+  background: var(--pink);
+  box-shadow: none;
+}
+.tl-handle {
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+.p-transport {
+  background: #fff;
+  border-top: 3px solid var(--ink);
+}
+.t-status {
+  color: var(--muted);
+  font-weight: 600;
+}
+.t-status .chip {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.p-transport .btn:not(.accent) {
+  background: #fff;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.speed-stepper {
+  background: #fff;
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+.stepper-value {
+  color: var(--ink);
+  font-weight: 800;
+}
+.stepper-value.slowed {
+  background: var(--pink);
+  color: #fff;
+}
+.segmented {
+  background: #fff;
+  border: 2px solid var(--ink);
+}
+.segmented button {
+  color: var(--ink);
+  font-weight: 700;
+}
+.segmented button.selected {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.p-panel {
+  background: var(--paper);
+  color: var(--ink);
+}
+.panel-head {
+  background: #fff;
+  border-bottom: 3px solid var(--ink);
+}
+.panel-section {
+  border-bottom: 2px dashed rgba(22, 22, 29, 0.25);
+}
+.panel-section h3 {
+  font-family: var(--font-title);
+  color: var(--ink);
+  letter-spacing: 0.05em;
+}
+.range-selects label {
+  color: var(--ink);
+  font-weight: 700;
+}
+.overlay {
+  background: rgba(255, 253, 247, 0.88);
+  color: var(--ink);
+  font-weight: 700;
+}
+.highway-wrap.review {
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow);
+}
+@media (max-width: 1099px) {
+  .p-panel {
+    border-top: 3px solid var(--ink);
+    box-shadow: 0 -6px 0 rgba(22, 22, 29, 0.15);
+  }
+}
+@media (min-width: 1100px) {
+  .p-panel {
+    border-left: 3px solid var(--ink);
+  }
+}
+
+/* Report, calibration, takes */
+.stat-value {
+  font-family: var(--font-title);
+}
+.phrase {
+  border-top: 2px dashed rgba(22, 22, 29, 0.25);
+}
+.stepper li {
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  background: #fff;
+}
+.stepper li.done {
+  color: #0a2e00;
+  border-color: var(--ink);
+  background: #e4f7dc;
+}
+.stepper li[aria-current="step"] {
+  border-color: var(--ink);
+  background: var(--yellow);
+  box-shadow: var(--shadow-xs);
+}
+.av-flash {
+  border: 3px solid var(--ink);
+  opacity: 0.25;
+}
+table.diag th,
+table.diag td {
+  border-bottom: 2px solid rgba(22, 22, 29, 0.15);
 }

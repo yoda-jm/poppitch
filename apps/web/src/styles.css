@@ -694,6 +694,59 @@ progress {
 .segmented button:disabled {
   cursor: default;
 }
+/* Speed stepper in the transport: − 80 % + */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hw-text) 8%, transparent);
+}
+.stepper .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.stepper-value {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--hw-text-dim);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  min-width: 3.6rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.stepper-value.slowed {
+  background: var(--accent);
+  color: #1d1530;
+}
+.stepper-value:disabled {
+  cursor: default;
+}
+.speed-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.speed-slider input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.speed-slider output {
+  min-width: 3.5rem;
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 /* Side panel (options / report) */
 .p-panel {
   grid-area: panel;

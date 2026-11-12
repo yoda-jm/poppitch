@@ -167,7 +167,7 @@
   "practice.reportTitle": "Bilan de la prise",
   "practice.saved": "Prise enregistrée sur cet appareil.",
   "practice.shortcuts": "Raccourcis",
-  "practice.shortcutsHelp": "Espace : écouter / arrêter · R : vérifier · ← → : mesure précédente / suivante · Début : début du passage · L : boucle · Molette ou trackpad sur les notes : se déplacer.",
+  "practice.shortcutsHelp": "Espace : écouter / arrêter · R : vérifier · ← → : mesure précédente / suivante · Début : début du passage · L : boucle · − / + : ralentir / accélérer · Molette ou trackpad sur les notes : se déplacer.",
   "practice.showReport": "Voir le rapport",
   "practice.speed": "Vitesse",
   "practice.speedPct": "{pct} %",
@@ -323,5 +323,11 @@
   "welcome.micTitle": "Micro.",
   "welcome.privacyBody": "Tout est analysé sur ton appareil. Rien n’est envoyé, et tu peux tout effacer à tout moment.",
   "welcome.privacyTitle": "Confidentialité.",
-  "welcome.title": "Bienvenue dans {app}"
+  "welcome.title": "Bienvenue dans {app}",
+  "practice.slower": "Ralentir",
+  "practice.faster": "Accélérer",
+  "practice.speedReset": "Revenir à 100 %",
+  "practice.speedValue": "Vitesse : {pct} % (revenir à 100 %)",
+  "practice.stretching": "Préparation de la version à {pct} %…",
+  "practice.speedHelp": "La hauteur des notes ne change pas. Les vitesses sans version préparée sont calculées sur ton appareil (quelques secondes la première fois)."
 }

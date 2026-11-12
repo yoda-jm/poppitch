@@ -21,9 +21,10 @@ import {
   resumeAudio,
 } from "../../audio/context";
 import {
-  availableRates,
   bytesForRates,
   ensureRates,
+  needsStretch,
+  snapSpeed,
   tracksAt,
   type LoadedSong,
 } from "../../audio/loader";
@@ -61,19 +62,23 @@ export interface Snapshot {
   recordingSeconds: number;
   /** Download of slowed tracks in progress. */
   loadingRates: { loaded: number; total: number } | null;
+  /** Slowed tracks being computed (free speed without a render). */
+  stretching: boolean;
   /** Speed of the pass being played (1 when stopped). */
   rate: number;
   version: number;
 }
 
 /**
- * Speeds of successive loop passes: the chosen speed, then each faster available speed up
- * to 100 %, then 100 % (progressive loop). Without progression: the chosen speed throughout.
+ * Speeds of successive loop passes: the chosen speed, then halfway to 100 % (when that is a
+ * real step), then 100 % (progressive loop). Without progression: the chosen speed throughout.
+ * At most three speeds, so at most two slowed track sets are held in memory.
  */
-export function passRates(available: readonly number[], start: number, progressive: boolean) {
-  const s = available.includes(start) ? start : 1;
-  if (!progressive) return [s];
-  return [...available].filter((r) => r >= s).sort((a, b) => a - b);
+export function passRates(start: number, progressive: boolean): number[] {
+  const s = snapSpeed(start);
+  if (!progressive || s >= 1) return [s];
+  const mid = snapSpeed((s + 1) / 2);
+  return mid - s >= 0.1 - 1e-9 && 1 - mid >= 0.1 - 1e-9 ? [s, mid, 1] : [s, 1];
 }
 
 const LIVE_KEEP_SECONDS = 40;
@@ -139,6 +144,7 @@ export class PracticeController {
       ownGuideWarning: false,
       recordingSeconds: 0,
       loadingRates: null,
+      stretching: false,
       rate: 1,
       version: 0,
     };
@@ -352,36 +358,29 @@ export class PracticeController {
   }
 
   // ---- speed ----
-  get rates(): number[] {
-    return availableRates(this.song);
-  }
-
   /** Speeds of successive passes for the current settings (see passRates). */
   plannedRates(loop: boolean): number[] {
     const s = getSettings();
-    return passRates(this.rates, s.playbackRate, loop && s.progressiveLoop);
+    return passRates(s.playbackRate, loop && s.progressiveLoop);
   }
 
   /** Downloads the slowed tracks needed (progress in the snapshot). False on failure. */
   async prepareRates(rates: readonly number[]): Promise<boolean> {
     const total = bytesForRates(this.song, rates);
-    if (total === 0) {
-      await ensureRates(this.song, rates, () => undefined);
-      return true;
-    }
+    const stretching = needsStretch(this.song, rates);
     let loaded = 0;
-    this.set({ loadingRates: { loaded, total } });
+    this.set({ loadingRates: total ? { loaded, total } : null, stretching });
     try {
       await ensureRates(this.song, rates, (n) => {
         loaded += n;
-        this.set({ loadingRates: { loaded, total } });
+        if (total) this.set({ loadingRates: { loaded, total } });
       });
       return true;
     } catch (e) {
       this.set({ resultsError: e instanceof Error ? e.message : String(e) });
       return false;
     } finally {
-      this.set({ loadingRates: null });
+      this.set({ loadingRates: null, stretching: false });
     }
   }
 

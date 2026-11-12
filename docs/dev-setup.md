@@ -44,7 +44,7 @@ enabling the CA profile in Settings → General → About → Certificate Trust 
 
 | Command | What |
 |---|---|
-| `npm run import -- <file…> \| --all \| --ref A` | Import scores into `out/arrangements` (`--no-audio`, `--allow-offset`, `--index-only`) |
+| `npm run import -- <file…> \| --all \| --ref A` | Import scores into `out/arrangements` (`--no-audio`, `--allow-offset`, `--keep-audio`, `--index-only`). `--all` takes one file per song: `.mscz` over `.mxl` over `.musicxml` over `.xml` (plain `.xml` only if it is MusicXML) |
 | `npm run dev` | Dev server (serves `/arrangements` from `POPPITCH_ARRANGEMENTS_DIR`) |
 | `npm run serve` | Production build + preview |
 | `npm test` | Unit and integration tests (Vitest; importer tests need `mscore`) |

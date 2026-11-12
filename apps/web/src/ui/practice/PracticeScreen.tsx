@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { midiName, thresholdsFor } from "@poppitch/core";
-import { loadSong, type LoadedSong } from "../../audio/loader";
+import {
+  SPEED_MAX,
+  SPEED_MIN,
+  SPEED_STEP,
+  loadSong,
+  snapSpeed,
+  type LoadedSong,
+} from "../../audio/loader";
 import { href } from "../../app/router";
 import { getSettings, updateSettings, useSettings } from "../../app/settings";
 import { approx, num, t } from "../../i18n/i18n";
@@ -314,8 +321,9 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     return x.pass > 1 ? t("practice.measurePass", { n: x.number, pass: x.pass }) : x.number;
   };
   const sections = measures.map((x, i) => ({ i, mark: x.rehearsalMark })).filter((x) => x.mark);
-  const rates = ctrl.rates;
   const pct = (r: number) => t("practice.speedPct", { pct: num(r * 100) });
+  const speed = snapSpeed(settings.playbackRate);
+  const setSpeed = (r: number) => updateSettings({ playbackRate: snapSpeed(r) });
   /** Select the measures covering [a, b] as the practice range, looped. */
   const loopRange = (a: number, b: number) => {
     const fi = Math.max(
@@ -407,6 +415,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     goNext,
     stop: () => ctrl.stop(),
     toggleLoop: () => setLoop((x) => !x),
+    speedBy: (d: number) => setSpeed(snapSpeed(getSettings().playbackRate) + d),
     playing: snap.playing,
   });
   keys.current = {
@@ -417,6 +426,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
     goNext,
     stop: () => ctrl.stop(),
     toggleLoop: () => setLoop((x) => !x),
+    speedBy: (d: number) => setSpeed(snapSpeed(getSettings().playbackRate) + d),
     playing: snap.playing,
   };
   useEffect(() => {
@@ -438,6 +448,8 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       else if (e.key === "Home") k.goStart();
       else if (e.key === "l" || e.key === "L") {
         if (!k.playing) k.toggleLoop();
+      } else if (e.key === "-" || e.key === "+" || e.key === "=") {
+        if (!k.playing) k.speedBy(e.key === "-" ? -SPEED_STEP : SPEED_STEP);
       } else if (e.key === "Escape") {
         if (k.playing) k.stop();
       } else return;
@@ -497,6 +509,11 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       </header>
 
       <div className="p-banners">
+        {snap.stretching && (
+          <p className="banner" role="status">
+            {t("practice.stretching", { pct: num(speed * 100) })}
+          </p>
+        )}
         {snap.micError && <MicErrorBanner kind={snap.micError} />}
         {snap.micOn && snap.micBluetooth && <p className="banner warn">{t("mic.bluetooth")}</p>}
         {snap.micOn && snap.micForcedOn.length > 0 && (
@@ -636,22 +653,36 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           )}
         </div>
         <div className="t-group t-right">
-          {rates.length > 1 && (
-            <div className="segmented" role="radiogroup" aria-label={t("practice.speed")}>
-              {rates.map((r) => (
-                <button
-                  key={r}
-                  role="radio"
-                  aria-checked={settings.playbackRate === r}
-                  className={settings.playbackRate === r ? "selected" : ""}
-                  disabled={snap.playing}
-                  onClick={() => updateSettings({ playbackRate: r })}
-                >
-                  {pct(r)}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="stepper" role="group" aria-label={t("practice.speed")}>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t("practice.slower")}
+              disabled={snap.playing || speed <= SPEED_MIN}
+              onClick={() => setSpeed(speed - SPEED_STEP)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className={`stepper-value${speed < 1 ? " slowed" : ""}`}
+              title={t("practice.speedReset")}
+              aria-label={t("practice.speedValue", { pct: num(speed * 100) })}
+              disabled={snap.playing || speed === 1}
+              onClick={() => setSpeed(1)}
+            >
+              {pct(speed)}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t("practice.faster")}
+              disabled={snap.playing || speed >= SPEED_MAX}
+              onClick={() => setSpeed(speed + SPEED_STEP)}
+            >
+              +
+            </button>
+          </div>
           {results && !snap.playing && (
             <button
               className={`btn small${view === "report" ? " accent" : ""}`}
@@ -733,9 +764,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               onLoop={loopRange}
               onWork={(a, b, okShare) => {
                 // Start slow when most of it is off, a bit slow otherwise; speed up each pass.
-                const slowest = rates[rates.length - 1]!;
-                const start = okShare < 0.5 ? slowest : (rates.find((r) => r < 1) ?? 1);
-                updateSettings({ playbackRate: start, progressiveLoop: rates.length > 1 });
+                updateSettings({ playbackRate: okShare < 0.5 ? 0.6 : 0.8, progressiveLoop: true });
                 loopRange(a, b);
               }}
             />
@@ -816,29 +845,54 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               )}
               <p className="small muted">{t("practice.passageHelp")}</p>
             </section>
-            {rates.length > 1 && (
-              <section className="panel-section">
-                <h3>{t("practice.speed")}</h3>
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={settings.progressiveLoop}
+            <section className="panel-section">
+              <h3>{t("practice.speed")}</h3>
+              <label className="speed-slider">
+                <input
+                  type="range"
+                  min={SPEED_MIN}
+                  max={SPEED_MAX}
+                  step={SPEED_STEP}
+                  value={speed}
+                  disabled={snap.playing}
+                  aria-valuetext={pct(speed)}
+                  onChange={(e) => setSpeed(Number(e.target.value))}
+                />
+                <output>{pct(speed)}</output>
+              </label>
+              <div className="row wrap">
+                {[0.5, 0.6, 0.75, 0.9, 1].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`btn small${speed === r ? " accent" : ""}`}
                     disabled={snap.playing}
-                    onChange={(e) => updateSettings({ progressiveLoop: e.target.checked })}
-                  />
-                  {t("practice.progressive")}
-                </label>
-                {settings.progressiveLoop && (
-                  <p className="small muted">
-                    {loop
-                      ? t("practice.progressiveHelp", {
-                          list: passRates(rates, settings.playbackRate, true).map(pct).join(" → "),
-                        })
-                      : t("practice.progressiveNeedsLoop")}
-                  </p>
-                )}
-              </section>
-            )}
+                    onClick={() => setSpeed(r)}
+                  >
+                    {pct(r)}
+                  </button>
+                ))}
+              </div>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.progressiveLoop}
+                  disabled={snap.playing || speed >= 1}
+                  onChange={(e) => updateSettings({ progressiveLoop: e.target.checked })}
+                />
+                {t("practice.progressive")}
+              </label>
+              {settings.progressiveLoop && speed < 1 && (
+                <p className="small muted">
+                  {loop
+                    ? t("practice.progressiveHelp", {
+                        list: passRates(speed, true).map(pct).join(" → "),
+                      })
+                    : t("practice.progressiveNeedsLoop")}
+                </p>
+              )}
+              <p className="small muted">{t("practice.speedHelp")}</p>
+            </section>
             <section className="panel-section">
               <h3>{t("practice.mix")}</h3>
               <MixPanel />

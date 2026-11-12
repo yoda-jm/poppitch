@@ -21,7 +21,7 @@ export interface Settings {
   welcomed: boolean;
   storageNoticeSeen: boolean;
   timeZoom: number;
-  /** Chosen playback speed (1, or a slowed render's rate). */
+  /** Chosen playback speed, 0.5–1 by steps of 0.05. */
   playbackRate: number;
   /** In a loop, speed up one step per pass until 100 %. */
   progressiveLoop: boolean;

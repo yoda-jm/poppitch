@@ -1,12 +1,22 @@
 #!/usr/bin/env node
 /** npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset] */
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { open, readdir } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { config, env } from "./env";
 import { importScore, rebuildIndex, type ImportResult } from "./import";
+import { isMusicXml, pickScores } from "./select";
 
-const EXT = /\.(mscz|mxl|musicxml)$/i;
+async function head(path: string): Promise<string> {
+  const f = await open(path);
+  try {
+    const buf = Buffer.alloc(2048);
+    const { bytesRead } = await f.read(buf, 0, buf.length, 0);
+    return buf.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    await f.close();
+  }
+}
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
@@ -25,8 +35,11 @@ async function main(): Promise<number> {
     }
   }
   if (flags.has("--all")) {
-    for (const f of (await readdir(cfg.tracksDir)).sort())
-      if (EXT.test(f)) files.push(join(cfg.tracksDir, f));
+    for (const f of pickScores(await readdir(cfg.tracksDir))) {
+      const p = join(cfg.tracksDir, f);
+      if (/\.xml$/i.test(f) && !isMusicXml(await head(p))) continue;
+      files.push(p);
+    }
   }
   if (flags.has("--index-only")) {
     const idx = await rebuildIndex(cfg);

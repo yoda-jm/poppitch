@@ -18,7 +18,7 @@
  * Settings (.env): POPPITCH_VIBE_HOST (ssh target), POPPITCH_VIBE_ROOT (platform folder),
  * POPPITCH_VIBE_DOMAIN (apps domain), POPPITCH_VIBE_NAME (default "poppitch"),
  * POPPITCH_BASIC_AUTH_USER (default "choeur"), POPPITCH_BASIC_AUTH_PASSWORD or
- * POPPITCH_BASIC_AUTH_PASSWORD_HASH.
+ * POPPITCH_BASIC_AUTH_PASSWORD_HASH; more accounts with POPPITCH_BASIC_AUTH_EXTRA="user:password,…".
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -105,13 +105,25 @@ async function main(): Promise<number> {
   }
   if (!hash && password)
     hash = (await runOk("openssl", ["passwd", "-apr1", password])).stdout.trim();
+  // Extra accounts: POPPITCH_BASIC_AUTH_EXTRA="user:password,user2:password2".
+  const extra: [string, string][] = [];
+  for (const pair of env("POPPITCH_BASIC_AUTH_EXTRA", "").split(",")) {
+    const i = pair.indexOf(":");
+    if (i <= 0) continue;
+    const u = pair.slice(0, i).trim();
+    const h = (await runOk("openssl", ["passwd", "-apr1", pair.slice(i + 1)])).stdout.trim();
+    extra.push([u, h]);
+  }
   if (hash) {
-    if (!/^[^\s:']+$/.test(user) || /[\s']/.test(hash))
-      throw new Error("Unexpected user/hash characters");
+    const lines: [string, string][] = [[user, hash], ...extra];
+    for (const [u, h] of lines)
+      if (!/^[^\s:']+$/.test(u) || /[\s']/.test(h))
+        throw new Error("Unexpected user/hash characters");
+    const printf = lines.map(([u, h]) => `${q(u)} ${q(h)}`).join(" ");
     await ssh(
-      `mkdir -p ${q(data)} && umask 022 && printf '%s:%s\\n' ${q(user)} ${q(hash)} > ${q(htpasswd + ".tmp")} && mv ${q(htpasswd + ".tmp")} ${q(htpasswd)}`,
+      `mkdir -p ${q(data)} && umask 022 && printf '%s:%s\\n' ${printf} > ${q(htpasswd + ".tmp")} && mv ${q(htpasswd + ".tmp")} ${q(htpasswd)}`,
     );
-    console.log(`written for "${user}"`);
+    console.log(`written for ${lines.map(([u]) => `"${u}"`).join(", ")}`);
   } else {
     console.log("kept the existing one on the server");
   }

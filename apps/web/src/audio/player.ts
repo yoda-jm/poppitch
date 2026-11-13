@@ -22,6 +22,11 @@ export interface PlayOptions {
   rate?: number;
   /** Speed of loop iteration k (0 = first pass); defaults to `rate` for every pass. */
   rateForPass?: (k: number) => number;
+  /**
+   * Play the music under the count-in (the bars before `from`), not only the clicks, so the
+   * entry is heard in context. Not before the start of the song.
+   */
+  preroll?: boolean;
   /** First note to give before the count-in: played, held, then the count-in starts. */
   cue?: { pitches: readonly number[]; a4Hz: number; hold: number } | null;
 }
@@ -165,7 +170,9 @@ export class Player {
     }
     const c0 = start + lead;
     for (const k of clicks) this.scheduleClick(c0 + (k.p - opts.from) / rate, k.accent, true);
-    const seg = this.startSegment(opts.from, c0, "start", rate);
+    const audioFrom =
+      opts.preroll && clicks.length ? Math.max(0, Math.min(opts.from, clicks[0]!.p)) : opts.from;
+    const seg = this.startSegment(opts.from, c0, "start", rate, audioFrom);
     this.nextBeatIndex = this.beats.findIndex((b) => b.seconds >= opts.from - 1e-6);
     if (this.nextBeatIndex < 0) this.nextBeatIndex = this.beats.length;
     this.timer = window.setInterval(() => this.tick(), TICK_MS);
@@ -202,30 +209,38 @@ export class Player {
     return this.tracksByRate(r) ? r : 1;
   }
 
-  private startSegment(p0: number, c0: number, kind: "start" | "loop", rate: number): Segment {
+  /** `audioFrom` (≤ p0): where the tracks start sounding, before c0 for a pre-roll. */
+  private startSegment(
+    p0: number,
+    c0: number,
+    kind: "start" | "loop",
+    rate: number,
+    audioFrom = p0,
+  ): Segment {
     const seg: Segment = { id: this.nextSegmentId++, p0, c0, rate };
     this.segments.push(seg);
     const tracks = this.tracksByRate(rate)!;
+    const cStart = c0 - (p0 - audioFrom) / rate;
     for (const [track, gain] of [
       [tracks.part, this.partGain],
       [tracks.minus, this.minusGain],
     ] as const) {
       const src = this.ctx.createBufferSource();
       src.buffer = track.buffer;
-      if (kind === "start" && p0 > 0.05) {
+      if (kind === "start" && audioFrom > 0.05) {
         // Started in the middle of the song, maybe in the middle of a note: a short fade-in
         // instead of a click. Loop passes join seamlessly and need none.
         const fade = this.ctx.createGain();
-        fade.gain.setValueAtTime(0, c0);
-        fade.gain.linearRampToValueAtTime(1, c0 + FADE_IN);
+        fade.gain.setValueAtTime(0, cStart);
+        fade.gain.linearRampToValueAtTime(1, cStart + FADE_IN);
         src.connect(fade);
         fade.connect(gain);
         src.onended = () => fade.disconnect();
       } else src.connect(gain);
       // Slowed renders: audio time = performance time / rate.
-      const offset = p0 / rate + track.offset;
-      if (offset >= 0) src.start(c0, offset);
-      else src.start(c0 - offset, 0);
+      const offset = audioFrom / rate + track.offset;
+      if (offset >= 0) src.start(cStart, offset);
+      else src.start(cStart - offset, 0);
       this.sources.push(src);
     }
     this.onSegment?.(seg, kind);

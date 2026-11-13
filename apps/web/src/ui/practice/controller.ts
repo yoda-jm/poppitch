@@ -426,11 +426,12 @@ export class PracticeController {
     this.set({ mode, ownGuideWarning: false });
     this.applyVolumes();
     const s = getSettings();
+    // Resuming in the middle of the range: from the start of that measure (heard in context,
+    // with the count-in over the bar before), not from the exact point where it stopped.
+    const pos = this.player.position;
     const from =
-      this.player.position > range.from &&
-      this.player.position < range.to - 0.5 &&
-      mode === "listen"
-        ? this.player.position
+      pos > range.from && pos < range.to - 0.5 && mode === "listen"
+        ? Math.max(range.from, this.measureStartAt(pos))
         : range.from;
     if (mode === "check") {
       this.recorder = new Recorder();
@@ -458,6 +459,7 @@ export class PracticeController {
     this.player.play({
       from: start,
       countInBars: opts.quick ? 0 : s.countInBars,
+      preroll: !opts.quick,
       cue:
         s.firstNoteCue && !opts.quick
           ? { pitches: this.firstPitchesFrom(start), a4Hz: this.a4, hold: 1.4 }
@@ -483,6 +485,16 @@ export class PracticeController {
 
   private get a4(): number {
     return this.song.manifest.tuningA4Hz;
+  }
+
+  /** Start of the measure occurrence containing `p`. */
+  private measureStartAt(p: number): number {
+    let start = 0;
+    for (const m of this.song.manifest.measures) {
+      if (m.startSeconds > p + 1e-3) break;
+      start = m.startSeconds;
+    }
+    return start;
   }
 
   /** Pitches of the first note to sing at or after `p` (the one already sounding counts). */

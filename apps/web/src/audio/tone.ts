@@ -13,6 +13,12 @@ const PARTIALS: readonly [number, number, number][] = [
   [6, 0.03, 0.6],
 ];
 
+/**
+ * Close to a sung part of the published renders (peak ≈ −13 dB, held ≈ −26 dB RMS), so the
+ * note given is no louder than the guide voice.
+ */
+const DEFAULT_LEVEL = 0.12;
+
 export function midiToHz(midi: number, a4Hz = 440): number {
   return a4Hz * 2 ** ((midi - 69) / 12);
 }
@@ -32,7 +38,7 @@ export function playTone(
   const release = 0.25;
   const end = t0 + hold + release;
   if (!pitches.length) return { end: t0, stop: () => {} };
-  const level = (opts.level ?? 0.32) / Math.sqrt(pitches.length);
+  const level = (opts.level ?? DEFAULT_LEVEL) / Math.sqrt(pitches.length);
   const out = ctx.createGain();
   out.gain.setValueAtTime(0, t0);
   out.gain.linearRampToValueAtTime(level, t0 + 0.006);
@@ -48,7 +54,7 @@ export function playTone(
       o.frequency.value = f * h;
       const g = ctx.createGain();
       // Each partial decays towards a sustain floor, so a held note stays audible (and in tune).
-      const floor = a * 0.35;
+      const floor = a * 0.5;
       g.gain.setValueAtTime(a, t0);
       g.gain.setTargetAtTime(floor, t0 + 0.01, decay / 3);
       o.connect(g);

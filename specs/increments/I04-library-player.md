@@ -42,13 +42,15 @@ Microphone, analysis, takes.
   position and fall on the song's beat grid: started in the middle of a bar
   or a beat, the clicks land where the beats are, accented on that grid's
   downbeats, and the music enters in step; a pickup measure is counted from
-  the right beat. Playback started in the middle of the song fades in over
-  30 ms. Stop keeps the position last heard (output latency), so resuming
-  repeats nothing and skips nothing. Moving in the song while listening
+  the right beat. Pre-roll: the music of the bars before the start plays
+  under the count-in (not before the start of the song), fading in over
+  30 ms. Stop keeps the position last heard (output latency); Listen then
+  resumes from the start of that measure, with the count-in over the bar
+  before. Moving in the song while listening
   restarts right there, without count-in or first note.
 - **I04-R4b** First note given (setting, on by default): before listening or
   a check, the pitches of the first note to sing at or after the start are played with a
-  short synthesized piano-like tone, tuned to the song's A4 and held ~1.4 s,
+  short synthesized piano-like tone at the level of a guide part, tuned to the song's A4 and held ~1.4 s,
   lit on the keyboard; the count-in (if any) starts 0.35 s after it ends.
   Stopping cuts it. A click on a key of the highway's keyboard plays that
   pitch and lights the key (not during a check, where it would be recorded).

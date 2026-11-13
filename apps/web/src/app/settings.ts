@@ -12,6 +12,8 @@ export interface Settings {
   showLyrics: boolean;
   showTargets: boolean;
   countInBars: number;
+  /** Before a check, give the first note to sing (held), then the count-in. */
+  firstNoteCue: boolean;
   metronome: boolean;
   partVolume: number;
   othersVolume: number;
@@ -38,6 +40,7 @@ const DEFAULTS: Settings = {
   showLyrics: true,
   showTargets: true,
   countInBars: 1,
+  firstNoteCue: true,
   metronome: false,
   partVolume: 0.9,
   othersVolume: 0.8,

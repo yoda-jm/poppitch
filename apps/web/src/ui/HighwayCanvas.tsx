@@ -5,13 +5,22 @@ interface Props {
   /** Called every animation frame to get the state to draw. */
   getState: () => HighwayState | null;
   onTapNote?: (noteId: string | null) => void;
+  /** A key of the keyboard (left edge) was clicked: its MIDI number. */
+  onKey?: (midi: number) => void;
   /** Scrub: called with a time delta (seconds) while dragging horizontally. */
   onScrub?: (deltaSeconds: number) => void;
   className?: string;
   ariaLabel: string;
 }
 
-export function HighwayCanvas({ getState, onTapNote, onScrub, className, ariaLabel }: Props) {
+export function HighwayCanvas({
+  getState,
+  onTapNote,
+  onKey,
+  onScrub,
+  className,
+  ariaLabel,
+}: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hw = useRef<Highway | null>(null);
   const stateRef = useRef(getState);
@@ -20,6 +29,8 @@ export function HighwayCanvas({ getState, onTapNote, onScrub, className, ariaLab
   tapRef.current = onTapNote;
   const scrubRef = useRef(onScrub);
   scrubRef.current = onScrub;
+  const keyRef = useRef(onKey);
+  keyRef.current = onKey;
 
   useEffect(() => {
     const canvas = ref.current!;
@@ -47,11 +58,21 @@ export function HighwayCanvas({ getState, onTapNote, onScrub, className, ariaLab
     // Pointer: tap selects a note, horizontal drag scrubs.
     let down: { x: number; y: number; moved: boolean; lastX: number } | null = null;
     const onDown = (e: PointerEvent) => {
+      const key = keyRef.current ? h.keyAt(e.offsetX, e.offsetY) : null;
+      if (key !== null) {
+        h.press(key);
+        keyRef.current!(key);
+        return;
+      }
       down = { x: e.offsetX, y: e.offsetY, moved: false, lastX: e.offsetX };
       canvas.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
-      if (!down) return;
+      if (!down) {
+        canvas.style.cursor =
+          keyRef.current && h.keyAt(e.offsetX, e.offsetY) !== null ? "pointer" : "";
+        return;
+      }
       if (Math.abs(e.offsetX - down.x) > 6) down.moved = true;
       const s = stateRef.current();
       if (down.moved && s && scrubRef.current) {

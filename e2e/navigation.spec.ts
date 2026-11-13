@@ -31,3 +31,37 @@ test("navigate in the song: arrow keys, wheel / trackpad, timeline, back to star
   await page.keyboard.press("Home");
   await expect(measure).toContainText("mes. 1");
 });
+
+test("a click on the keyboard plays and lights that key, without moving in the song", async ({
+  page,
+}) => {
+  await page.goto("/#/practice/basic-satb/soprano");
+  await page.getByRole("button", { name: /Écouter/ }).waitFor();
+  const measure = page.locator(".p-title .meta");
+  await page.keyboard.press("ArrowRight");
+  await expect(measure).toContainText("mes. 2");
+  const canvas = page.locator(".p-stage canvas");
+  const box = (await canvas.boundingBox())!;
+  // A point of a white key (right part of the keyboard, clear of the black keys).
+  const x = 40;
+  const y = box.height * 0.5;
+  const pixel = () =>
+    canvas.evaluate(
+      (c: HTMLCanvasElement, [px, py]) => {
+        const r = c.getBoundingClientRect();
+        const k = c.width / r.width;
+        return Array.from(
+          c
+            .getContext("2d")!
+            .getImageData(px * k, py * k, 1, 1)
+            .data.slice(0, 3),
+        );
+      },
+      [x, y] as const,
+    );
+  await page.waitForTimeout(800); // let the vertical zoom settle
+  const before = await pixel();
+  await page.mouse.click(box.x + x, box.y + y);
+  await expect.poll(pixel).not.toEqual(before);
+  await expect(measure).toContainText("mes. 2");
+});

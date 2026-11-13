@@ -40,6 +40,12 @@ Microphone, analysis, takes.
 - **I04-R3** Pause/resume and seek respect invariants 2 and 3 of 03.
 - **I04-R4** Count-in clicks follow the tempo and meter at the start
   position; a pickup measure is counted from the right beat.
+- **I04-R4b** First note given (setting, on by default): before a check, the
+  pitches of the first note to sing at or after the start are played with a
+  short synthesized piano-like tone, tuned to the song's A4 and held ~1.4 s,
+  lit on the keyboard; the count-in (if any) starts 0.35 s after it ends.
+  Stopping cuts it. A click on a key of the highway's keyboard plays that
+  pitch and lights the key (not during a check, where it would be recorded).
 - **I04-R5** Metronome clicks are synthesized from `beats` (accented
   downbeats).
 - **I04-R6** The highway stays at 60 fps on a mid-range phone (budget in 05

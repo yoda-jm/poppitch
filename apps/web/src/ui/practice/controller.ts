@@ -30,6 +30,7 @@ import {
 } from "../../audio/loader";
 import { MicCapture, MicError, Recorder } from "../../audio/mic";
 import { Player } from "../../audio/player";
+import { playTone } from "../../audio/tone";
 import {
   emptyProfile,
   isCalibrated,
@@ -454,6 +455,10 @@ export class PracticeController {
     this.player.play({
       from: mode === "check" ? range.from : from,
       countInBars: s.countInBars,
+      cue:
+        mode === "check" && s.firstNoteCue
+          ? { pitches: this.firstPitchesFrom(range.from), a4Hz: this.a4, hold: 1.4 }
+          : null,
       loop: loop ? { a: range.from, b: range.to } : null,
       until: range.to,
       rate: rates[0],
@@ -472,6 +477,23 @@ export class PracticeController {
 
   private unsubRecorder: (() => void) | null = null;
   private recTimer: number | null = null;
+
+  private get a4(): number {
+    return this.song.manifest.tuningA4Hz;
+  }
+
+  /** Pitches of the first note to sing at or after `p` (the one already sounding counts). */
+  firstPitchesFrom(p: number): number[] {
+    const n = this.notes.find((x) => x.endSeconds > p + 0.05);
+    return n ? [...n.pitches] : [];
+  }
+
+  /** Plays a key of the highway's keyboard (not during a check: it would be recorded). */
+  async playKey(midi: number): Promise<void> {
+    if (this.player.playing && this.snap.mode === "check") return;
+    await resumeAudio();
+    playTone(this.ctx, this.ctx.destination, [midi], { hold: 0.9, a4Hz: this.a4 });
+  }
 
   stop(): void {
     this.player.stop("user");

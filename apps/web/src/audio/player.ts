@@ -5,6 +5,7 @@
 import type { Beat } from "@poppitch/schema";
 import { contextTimeAt, perfTimeAt, segmentRate, type Segment } from "@poppitch/core";
 import type { LoadedTrack } from "./loader";
+import { playTone } from "./tone";
 
 export interface PlayerTracks {
   part: LoadedTrack;
@@ -21,7 +22,12 @@ export interface PlayOptions {
   rate?: number;
   /** Speed of loop iteration k (0 = first pass); defaults to `rate` for every pass. */
   rateForPass?: (k: number) => number;
+  /** First note to give before the count-in: played, held, then the count-in starts. */
+  cue?: { pitches: readonly number[]; a4Hz: number; hold: number } | null;
 }
+
+/** Silence between the end of the cue note and the first count-in click. */
+const CUE_GAP = 0.35;
 
 type State = "stopped" | "playing";
 
@@ -54,6 +60,14 @@ export class Player {
   onStop: ((p: number, reason: "end" | "user") => void) | null = null;
 
   private pass = 0;
+  private cueUntil = 0;
+  private cuePitches: readonly number[] = [];
+  private cue: { stop: () => void } | null = null;
+
+  /** The first note being given before the take (empty once it has ended). */
+  get cueKeys(): readonly number[] {
+    return this.cue && this.ctx.currentTime < this.cueUntil ? this.cuePitches : [];
+  }
 
   /** `tracks` gives the part/minus tracks rendered at a speed (null if not loaded). */
   constructor(
@@ -132,7 +146,19 @@ export class Player {
     const beatSpacing = this.beatSpacingAt(opts.from) / rate;
     const beatsPerBar = this.beatsPerBarAt(opts.from);
     const countIn = opts.countInBars > 0 ? opts.countInBars * beatsPerBar * beatSpacing : 0;
-    const c0 = this.ctx.currentTime + START_DELAY + countIn;
+    let start = this.ctx.currentTime + START_DELAY;
+    if (opts.cue?.pitches.length) {
+      const cue = playTone(this.ctx, this.ctx.destination, opts.cue.pitches, {
+        when: start,
+        hold: opts.cue.hold,
+        a4Hz: opts.cue.a4Hz,
+      });
+      this.cue = cue;
+      this.cueUntil = cue.end;
+      this.cuePitches = opts.cue.pitches;
+      start = cue.end + CUE_GAP;
+    }
+    const c0 = start + countIn;
     if (countIn > 0) {
       const n = opts.countInBars * beatsPerBar;
       for (let k = n; k >= 1; k--) {
@@ -254,6 +280,8 @@ export class Player {
   }
 
   private stopSources(): void {
+    this.cue?.stop();
+    this.cue = null;
     for (const s of this.sources) {
       try {
         s.stop();

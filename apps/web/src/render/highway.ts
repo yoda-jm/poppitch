@@ -75,6 +75,8 @@ export interface HighwayState {
   playheadX: number;
   tonic: number | null;
   countIn: { beatPulse: number } | null;
+  /** Keys lit on the keyboard besides the notes sounding (the first note given before a take). */
+  keysOn?: readonly number[];
 }
 
 interface Palette {
@@ -168,6 +170,10 @@ export class Highway {
   private tempoCache: { key: unknown; key2: unknown; marks: Mark[] } | null = null;
   /** Note ids under pointer positions for hit testing (review mode). */
   private hits: { id: string; x0: number; x1: number; y0: number; y1: number }[] = [];
+  /** Geometry of the last frame's pitch axis (for clicks on the keyboard). */
+  private axis: { top: number; sh: number; yTop: number; yBottom: number } | null = null;
+  /** A key pressed by a click, lit until `until` (performance.now() ms). */
+  private pressed: { midi: number; until: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -203,6 +209,23 @@ export class Highway {
     for (const h of this.hits)
       if (x >= h.x0 - 4 && x <= h.x1 + 4 && y >= h.y0 - 8 && y <= h.y1 + 8) return h.id;
     return null;
+  }
+
+  /** The key of the keyboard at (x, y) as a MIDI number, or null outside the keyboard. */
+  keyAt(x: number, y: number): number | null {
+    const a = this.axis;
+    if (!a || x < 0 || x > KEYBOARD_WIDTH || y < a.yTop || y > a.yBottom) return null;
+    const pos = this.hi - (y - a.top) / a.sh;
+    const near = Math.round(pos);
+    // A black key only covers the left part of the keyboard; to its right, the white key's edge.
+    if (isBlack(near) && x > Math.round(KEYBOARD_WIDTH * 0.6))
+      return pos > near ? near + 1 : near - 1;
+    return near;
+  }
+
+  /** Lights a key for a moment (feedback for a click on the keyboard). */
+  press(midi: number, ms = 900): void {
+    this.pressed = { midi, until: performance.now() + ms };
   }
 
   /** Performance time at a canvas x coordinate (for scrubbing). */
@@ -541,6 +564,9 @@ export class Highway {
       if (n.startSeconds > s.now) break;
       if (n.endSeconds > s.now) for (const m of n.pitches) sounding.add(m);
     }
+    for (const m of s.keysOn ?? []) sounding.add(m);
+    if (this.pressed && now < this.pressed.until) sounding.add(this.pressed.midi);
+    this.axis = { top, sh, yTop: plotTop, yBottom: plotBottom };
     const sung =
       last && !Number.isNaN(tipMidi) && s.now - last.t < 0.15 ? Math.round(tipMidi) : null;
     const sungDev = sung !== null && last ? this.deviation(last.t, tipMidi, s.notes) : null;

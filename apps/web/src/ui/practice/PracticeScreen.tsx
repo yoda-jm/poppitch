@@ -281,6 +281,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       playheadX: 0.3,
       tonic: null,
       countIn: null,
+      keysOn: ctrl.player.cueKeys,
     };
   }, [
     ctrl,
@@ -546,6 +547,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           className="highway"
           getState={getState}
           onTapNote={onTapNote}
+          onKey={(m) => void ctrl.playKey(m)}
           onScrub={onScrub}
           ariaLabel={t("practice.highwayLabel")}
         />
@@ -1026,6 +1028,14 @@ function MixPanel() {
           <option value={1}>{t("mix.countIn1")}</option>
           <option value={2}>{t("mix.countIn2")}</option>
         </select>
+      </label>
+      <label className="toggle" title={t("mix.firstNoteHelp")}>
+        <input
+          type="checkbox"
+          checked={s.firstNoteCue}
+          onChange={(e) => updateSettings({ firstNoteCue: e.target.checked })}
+        />
+        {t("mix.firstNote")}
       </label>
       <label className="slider">
         {t("mix.zoom")}

@@ -40,9 +40,10 @@ export interface BeatLike {
 }
 
 /**
- * Count-in clicks before starting at `startP` (performance time).
- * Uses the beat spacing around the start; aligns to the beat grid so that a pickup
- * measure is counted from the right beat (I04-R4).
+ * Count-in clicks before starting at `startP` (performance time), on the song's beat grid:
+ * from the middle of a beat, the music enters where it is in the bar, after clicks that fall
+ * where the beats are; a pickup measure is counted from the right beat (I04-R4). Accents fall
+ * on the downbeats of that grid. Clicks are strictly before `startP`.
  */
 export function countInTimes(
   beats: readonly BeatLike[],
@@ -51,19 +52,23 @@ export function countInTimes(
   beatsPerBar: number,
 ): { p: number; accent: boolean }[] {
   if (bars <= 0 || beats.length < 2) return [];
-  // Beat spacing at the start position.
+  // The first beat at or after the start (the music's next beat).
   let i = beats.findIndex((b) => b.seconds >= startP - 1e-6);
   if (i < 0) i = beats.length - 1;
-  const next = beats[Math.min(beats.length - 1, i + 1)]!;
   const cur = beats[i]!;
-  const spacing = next.seconds - cur.seconds > 0 ? next.seconds - cur.seconds : 0.5;
-  // The first grid beat at or after startP.
-  const anchor = cur.seconds;
+  const near = i + 1 < beats.length ? beats[i + 1]! : beats[i - 1]!;
+  const spacing =
+    Math.abs(near.seconds - cur.seconds) > 1e-3 ? Math.abs(near.seconds - cur.seconds) : 0.5;
+  // Beats from the anchor to the next downbeat (0 when the anchor is one).
+  let toDownbeat = 0;
+  while (i + toDownbeat < beats.length && !beats[i + toDownbeat]!.downbeat) toDownbeat++;
+  if (i + toDownbeat >= beats.length) toDownbeat = 0;
   const n = bars * beatsPerBar;
   const out: { p: number; accent: boolean }[] = [];
   for (let k = n; k >= 1; k--) {
-    const p = anchor - k * spacing;
-    out.push({ p, accent: (n - k) % beatsPerBar === 0 });
+    const p = cur.seconds - k * spacing;
+    if (p >= startP - 1e-6) continue;
+    out.push({ p, accent: (k + toDownbeat) % beatsPerBar === 0 });
   }
   return out;
 }

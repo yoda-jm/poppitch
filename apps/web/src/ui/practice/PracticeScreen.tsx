@@ -363,7 +363,9 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       if (snap.mode !== "listen") return;
       ctrl.stop();
       ctrl.seek(q);
-      void ctrl.play("listen", q >= range.from && q < range.to ? range : wholeRange, loop);
+      void ctrl.play("listen", q >= range.from && q < range.to ? range : wholeRange, loop, {
+        quick: true,
+      });
       return;
     }
     if (view === "report") setScrubNow(q);

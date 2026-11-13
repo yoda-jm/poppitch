@@ -412,6 +412,8 @@ export class PracticeController {
     mode: "listen" | "check",
     range: { from: number; to: number },
     loop: boolean,
+    /** Moving in the song while listening: restart right there, no first note or count-in. */
+    opts: { quick?: boolean } = {},
   ): Promise<void> {
     await resumeAudio();
     const rates = this.plannedRates(loop);
@@ -452,12 +454,13 @@ export class PracticeController {
         this.set({ rate: segmentRate(seg) });
       };
     }
+    const start = mode === "check" ? range.from : from;
     this.player.play({
-      from: mode === "check" ? range.from : from,
-      countInBars: s.countInBars,
+      from: start,
+      countInBars: opts.quick ? 0 : s.countInBars,
       cue:
-        mode === "check" && s.firstNoteCue
-          ? { pitches: this.firstPitchesFrom(range.from), a4Hz: this.a4, hold: 1.4 }
+        s.firstNoteCue && !opts.quick
+          ? { pitches: this.firstPitchesFrom(start), a4Hz: this.a4, hold: 1.4 }
           : null,
       loop: loop ? { a: range.from, b: range.to } : null,
       until: range.to,
@@ -495,8 +498,12 @@ export class PracticeController {
     playTone(this.ctx, this.ctx.destination, [midi], { hold: 0.9, a4Hz: this.a4 });
   }
 
+  /** Stops; playback will resume from what was last heard (not what was already scheduled). */
   stop(): void {
+    if (!this.player.playing) return;
+    const heard = this.player.perfAt(heardContextTime(this.ctx));
     this.player.stop("user");
+    if (this.snap.mode !== "check" && heard > 0) this.player.seek(heard);
   }
 
   seek(p: number): void {

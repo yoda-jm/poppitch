@@ -3,7 +3,7 @@
  * (specs/03-time-model.md §2, I04-R1..R5).
  */
 import type { Beat } from "@poppitch/schema";
-import { contextTimeAt, perfTimeAt, segmentRate, type Segment } from "@poppitch/core";
+import { contextTimeAt, countInTimes, perfTimeAt, segmentRate, type Segment } from "@poppitch/core";
 import type { LoadedTrack } from "./loader";
 import { playTone } from "./tone";
 
@@ -34,6 +34,8 @@ type State = "stopped" | "playing";
 const LOOKAHEAD = 0.25;
 const TICK_MS = 40;
 const START_DELAY = 0.12;
+/** Fade-in when playback starts in the middle of the song. */
+const FADE_IN = 0.03;
 
 export class Player {
   readonly ctx: AudioContext;
@@ -142,10 +144,13 @@ export class Player {
     this.state = "playing";
     this.pass = 0;
     const rate = this.rateFor(0);
-    // Beat spacing in context seconds: the count-in follows the playback speed.
-    const beatSpacing = this.beatSpacingAt(opts.from) / rate;
-    const beatsPerBar = this.beatsPerBarAt(opts.from);
-    const countIn = opts.countInBars > 0 ? opts.countInBars * beatsPerBar * beatSpacing : 0;
+    // Count-in on the song's beat grid, at the playback speed: from the middle of a bar or a
+    // beat, the clicks fall where the beats are and the music enters in step with them.
+    const clicks =
+      opts.countInBars > 0
+        ? countInTimes(this.beats, opts.from, opts.countInBars, this.beatsPerBarAt(opts.from))
+        : [];
+    const lead = clicks.length ? (opts.from - clicks[0]!.p) / rate : 0;
     let start = this.ctx.currentTime + START_DELAY;
     if (opts.cue?.pitches.length) {
       const cue = playTone(this.ctx, this.ctx.destination, opts.cue.pitches, {
@@ -158,13 +163,8 @@ export class Player {
       this.cuePitches = opts.cue.pitches;
       start = cue.end + CUE_GAP;
     }
-    const c0 = start + countIn;
-    if (countIn > 0) {
-      const n = opts.countInBars * beatsPerBar;
-      for (let k = n; k >= 1; k--) {
-        this.scheduleClick(c0 - k * beatSpacing, (n - k) % beatsPerBar === 0, true);
-      }
-    }
+    const c0 = start + lead;
+    for (const k of clicks) this.scheduleClick(c0 + (k.p - opts.from) / rate, k.accent, true);
     const seg = this.startSegment(opts.from, c0, "start", rate);
     this.nextBeatIndex = this.beats.findIndex((b) => b.seconds >= opts.from - 1e-6);
     if (this.nextBeatIndex < 0) this.nextBeatIndex = this.beats.length;
@@ -212,7 +212,16 @@ export class Player {
     ] as const) {
       const src = this.ctx.createBufferSource();
       src.buffer = track.buffer;
-      src.connect(gain);
+      if (kind === "start" && p0 > 0.05) {
+        // Started in the middle of the song, maybe in the middle of a note: a short fade-in
+        // instead of a click. Loop passes join seamlessly and need none.
+        const fade = this.ctx.createGain();
+        fade.gain.setValueAtTime(0, c0);
+        fade.gain.linearRampToValueAtTime(1, c0 + FADE_IN);
+        src.connect(fade);
+        fade.connect(gain);
+        src.onended = () => fade.disconnect();
+      } else src.connect(gain);
       // Slowed renders: audio time = performance time / rate.
       const offset = p0 / rate + track.offset;
       if (offset >= 0) src.start(c0, offset);
@@ -299,14 +308,6 @@ export class Player {
     }
     this.sources = [];
     this.clicks = [];
-  }
-
-  beatSpacingAt(p: number): number {
-    const i = this.beats.findIndex((b) => b.seconds >= p - 1e-6);
-    const k = i < 0 ? this.beats.length - 2 : Math.max(0, Math.min(i, this.beats.length - 2));
-    const a = this.beats[k];
-    const b = this.beats[k + 1];
-    return a && b && b.seconds > a.seconds ? b.seconds - a.seconds : 0.5;
   }
 
   beatsPerBarAt(p: number): number {

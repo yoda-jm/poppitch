@@ -20,9 +20,16 @@ test("a take is sent to the organiser's drop box only on an explicit click", asy
   await expect(page.getByText("1 prise(s) envoyée(s). Merci !")).toBeVisible();
   const files = readdirSync(UPLOADS);
   expect(files).toHaveLength(1);
+  // Stored under the name the singer picked at login.
+  expect(files[0]).toMatch(/^alice--/);
   const zip = unzipSync(new Uint8Array(readFileSync(join(UPLOADS, files[0]!))));
-  const sent = JSON.parse(strFromU8(zip["sent.json"]!)) as { comment: string; takes: unknown[] };
+  const sent = JSON.parse(strFromU8(zip["sent.json"]!)) as {
+    comment: string;
+    singer: string;
+    takes: unknown[];
+  };
   expect(sent.comment).toBe("test e2e");
+  expect(sent.singer).toBe("Alice");
   expect(sent.takes).toHaveLength(1);
   expect(Object.keys(zip).some((k) => k.endsWith("/take.json"))).toBe(true);
 });

@@ -1582,3 +1582,102 @@ table.diag th,
 table.diag td {
   border-bottom: 2px solid rgba(22, 22, 29, 0.15);
 }
+
+/* Login (group password, then pick your name) and the admin's list of names (I09-R1) */
+.login .brand.big {
+  font-size: 2.6rem;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  width: min(360px, 100%);
+}
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+.form input[type="password"],
+.admin input:not([type]),
+.form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  color: var(--ink);
+}
+.row.nowrap {
+  flex-wrap: nowrap;
+}
+.swatch {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+}
+.error-text {
+  margin: 0;
+  color: var(--red);
+  font-weight: 700;
+}
+.app-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.who {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.3rem 0.7rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+}
+ul.plain {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+.names li {
+  flex-wrap: wrap;
+  padding: 0.4rem 0;
+  border-bottom: 1.5px dashed rgba(22, 22, 29, 0.25);
+}
+.names .name-label {
+  flex: 1;
+  min-width: 8rem;
+  font-weight: 700;
+}
+.names input[type="color"] {
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  background: none;
+}
+.admin form.row input {
+  flex: 1;
+  width: auto;
+}
+@media (min-width: 900px) {
+  /* The navigation sits on the right of the top bar: the name goes next to the brand. */
+  .app-head {
+    justify-content: flex-start;
+    gap: 1rem;
+  }
+}

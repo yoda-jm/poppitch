@@ -3,10 +3,17 @@ import { join } from "node:path";
 import { encodeWav, renderVoice } from "@poppitch/core";
 import { config } from "../tools/importer/src/env";
 import { importScore, rebuildIndex } from "../tools/importer/src/import";
+import { Auth, COOKIE } from "../apps/server/src/auth.ts";
+import { Singers } from "../apps/server/src/singers.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 export const PACKAGES = join(ROOT, "e2e/.packages");
 export const MEDIA = join(ROOT, "e2e/.media");
+/** Login data of the dev server under test (see playwright.config.ts). */
+export const AUTH = join(ROOT, "e2e/.auth");
+/** Browser state with a signed-in singer, used by every test unless it opts out. */
+export const SIGNED_IN = join(ROOT, "e2e/.signed-in.json");
+export const E2E_GROUP_PASSWORD = "e2e-group";
 
 export default async function globalSetup(): Promise<void> {
   mkdirSync(PACKAGES, { recursive: true });
@@ -21,6 +28,30 @@ export default async function globalSetup(): Promise<void> {
     if (r.status === "error") throw new Error(`E2E fixture ${f} failed: ${r.errors.join("; ")}`);
   }
   await rebuildIndex(cfg);
+  // Names to pick from, and a session already signed in as the first one.
+  const auth = new Auth(AUTH);
+  const singers = new Singers(AUTH);
+  const alice = singers.add("Alice");
+  singers.add("Chef", undefined, true);
+  const exp = Date.now() + 86400_000;
+  writeFileSync(
+    SIGNED_IN,
+    JSON.stringify({
+      cookies: [
+        {
+          name: COOKIE,
+          value: auth.cookieValue({ singerId: alice.id, admin: false, exp }),
+          domain: "localhost",
+          path: "/",
+          expires: Math.round(exp / 1000),
+          httpOnly: true,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ],
+      origins: [],
+    }),
+  );
   // Fake microphone signals: a sustained A3 (in tune), the same 60 cents flat, and in tune with
   // a ±50 cent vibrato at 5.5 Hz.
   const sr = 48000;

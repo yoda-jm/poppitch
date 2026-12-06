@@ -20,12 +20,14 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5174",
     permissions: ["microphone"],
+    storageState: join(import.meta.dirname, "e2e/.signed-in.json"),
     trace: "retain-on-failure",
   },
   projects: [
     {
       name: "in-tune",
-      testMatch: /app\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts|replay\.spec\.ts|send\.spec\.ts|navigation\.spec\.ts/,
+      testMatch:
+        /app\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts|replay\.spec\.ts|send\.spec\.ts|navigation\.spec\.ts|login\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         channel: "chrome",
@@ -59,6 +61,9 @@ export default defineConfig({
     env: {
       POPPITCH_ARRANGEMENTS_DIR: "e2e/.packages",
       POPPITCH_UPLOADS_DIR: "e2e/.uploads",
+      POPPITCH_AUTH_DIR: "e2e/.auth",
+      POPPITCH_GROUP_PASSWORD: "e2e-group",
+      POPPITCH_ADMIN_PASSWORD: "e2e-admin",
       POPPITCH_DEV_HTTPS_CERT: "",
       POPPITCH_DEV_HTTPS_KEY: "",
       POPPITCH_DEV_HOST: "localhost",

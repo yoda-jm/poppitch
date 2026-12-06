@@ -1,7 +1,9 @@
 # Deployment (private server)
 
-The server only serves static files: the app and the generated packages. Nothing is uploaded
-by the app; voices never leave the singers' devices.
+The server (`apps/server`, Node without dependencies) serves the app, the generated packages
+and the take drop box behind the choir's login: a group password, then each singer picks their
+name; admins manage the names in the app. Voices never leave the singers' devices unless they
+send a take.
 
 ## Layout on the server (`POPPITCH_DEPLOY_PATH`)
 
@@ -9,26 +11,23 @@ by the app; voices never leave the singers' devices.
 releases/<timestamp>/   app builds, last 5 kept
 current -> releases/…   active release (atomic symlink)
 arrangements/           packages (index.json + one folder per song)
-uploads/                takes sent by singers (write-only over HTTP, created by the container)
-image/                  nginx image build context
+uploads/                takes sent by singers (write-only over HTTP, written by the server)
+auth/config.json        login secrets: scrypt hashes + session key (written by the scripts)
+auth/singers.json       the names singers pick from (managed in the app by the admins)
+image/                  Dockerfile + server/ (image build context)
 docker-compose.yml
-.env                    POPPITCH_BASIC_AUTH_USER, POPPITCH_BASIC_AUTH_PASSWORD_HASH, POPPITCH_PORT
+.env                    POPPITCH_PORT (optional)
 ```
 
 ## First installation
 
 1. Locally, in `.env`: `POPPITCH_DEPLOY_HOST=<ssh host>` (empty for a local/mounted path) and
    `POPPITCH_DEPLOY_PATH=<folder on the server>`.
-2. `npm run publish:server` (builds, uploads the release, the packages and the image files).
-3. On the server, in `POPPITCH_DEPLOY_PATH`, create `.env`:
-
-   ```
-   POPPITCH_BASIC_AUTH_USER=choeur
-   POPPITCH_BASIC_AUTH_PASSWORD_HASH=<output of: openssl passwd -apr1>
-   POPPITCH_PORT=8080
-   ```
-
-4. `docker compose up -d --build`
+2. `npm run publish:server` (builds, uploads the release, the packages, the image files and
+   `auth/config.json`; the group and admin passwords come from the local `.env`, generated
+   there if missing).
+3. `docker compose up -d --build`
+4. Open the app, enter the admin password, then add the names in Admin.
 5. Put the HTTPS reverse proxy (or the platform's ingress) in front of the port. HTTPS is
    mandatory for the microphone.
 
@@ -42,11 +41,11 @@ docker-compose.yml
 ## Rollback
 
 `npm run publish:server -- --rollback` switches `current` back to the previous release (a
-symlink change; nginx serves it immediately).
+symlink change; the server serves it immediately).
 
 ## What the server enforces
 
-- Basic auth on everything (one shared account).
+- Login on the songs and the drop box (group password, then a name); the app shell is public.
 - Content-Security-Policy (self only), `Permissions-Policy: microphone=(self)`, `nosniff`,
   `no-referrer`.
 - Long cache for hashed assets and versioned packages, `no-cache` for `index.json` and the app
@@ -64,18 +63,18 @@ container behind a TLS reverse proxy, and mounts `<root>/appdata/<name>` at the 
 
 1. In `.env`: `POPPITCH_VIBE_HOST` (ssh target), `POPPITCH_VIBE_ROOT` (platform folder),
    `POPPITCH_VIBE_DOMAIN` (apps domain), optionally `POPPITCH_VIBE_NAME` (default `poppitch`)
-   and `POPPITCH_BASIC_AUTH_USER` / `POPPITCH_BASIC_AUTH_PASSWORD`. Without a password and
-   without an existing one on the server, the script generates one and appends it to `.env`.
+   and `POPPITCH_GROUP_PASSWORD` / `POPPITCH_ADMIN_PASSWORD`. Missing ones are generated and
+   appended to `.env`.
 2. `npm run deploy:vibe` — then, on the server:
-   - `appdata/<name>/` gets `.htpasswd`, `releases/`, `current`, `arrangements/` (same layout as
-     above; the container reads them at `/srv/poppitch`);
-   - `workspace/<name>/` gets the image context (flat `Dockerfile`, nginx config) and the
-     manifest `{"type":"dockerfile","port":80,"public":true,"data":"/srv/poppitch"}`;
+   - `appdata/<name>/` gets `auth/config.json`, `releases/`, `current`, `arrangements/` (same
+     layout as above; the container reads them at `/srv/poppitch`);
+   - `workspace/<name>/` gets the image context (`Dockerfile`, `server/`) and the manifest
+     `{"type":"dockerfile","port":8080,"public":true,"data":"/srv/poppitch"}`;
    - the platform publisher runs immediately; the app is at `https://<name>.<domain>`.
 3. Updates: `npm run deploy:vibe` again (`--no-build` for songs only, `--prune` to delete songs
    removed locally). Rollback: `npm run deploy:vibe -- --rollback`.
 
-The container takes its basic-auth file from `/srv/poppitch/.htpasswd` when no auth env vars are
-given (the platform passes none). nginx reads it on each request: a new password applies at the
-next deploy without a restart. Removing `workspace/<name>/.deploy.json` unpublishes the app; the
+The server re-reads `auth/config.json` when it changes: a new password applies at the next
+deploy without a restart (existing sessions stay valid; change `POPPITCH_SESSION_KEY` to sign
+everyone out). Removing `workspace/<name>/.deploy.json` unpublishes the app; the
 data store is kept.

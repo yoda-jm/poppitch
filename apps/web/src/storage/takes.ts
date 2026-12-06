@@ -1,4 +1,5 @@
 /** Local takes (I08). */
+import { authFetch, currentSinger } from "../app/session";
 import { COMMA_CENTS } from "@poppitch/core";
 import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
 import type { SegmentAnalysis, Trace } from "../workers/protocol";
@@ -182,13 +183,15 @@ export async function importTakes(zip: Uint8Array): Promise<number> {
 }
 
 /**
- * Sends takes to the organiser (write-only drop box on the choir's server, same login).
+ * Sends takes to the organiser (write-only drop box on the choir's server, under the singer's
+ * name).
  * Only on an explicit click; the zip holds the takes, an optional comment and device details.
  */
 export async function sendTakes(takes: TakeRecord[], comment: string): Promise<string> {
   const zip = exportTakes(takes, {
     "sent.json": {
       sentAt: new Date().toISOString(),
+      singer: currentSinger()?.name ?? null,
       comment,
       userAgent: navigator.userAgent,
       screen: { w: screen.width, h: screen.height, dpr: devicePixelRatio },
@@ -199,7 +202,7 @@ export async function sendTakes(takes: TakeRecord[], comment: string): Promise<s
     b.toString(16).padStart(2, "0"),
   ).join("");
   const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${rand}.zip`;
-  const r = await fetch(`/uploads/${name}`, {
+  const r = await authFetch(`/uploads/${name}`, {
     method: "PUT",
     body: zip as BlobPart,
     headers: { "Content-Type": "application/zip" },

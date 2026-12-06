@@ -4,9 +4,12 @@
  *
  * Layout under POPPITCH_DEPLOY_PATH (on POPPITCH_DEPLOY_HOST via SSH, or locally if the host is empty):
  *   releases/<timestamp>/   app builds (last 5 kept)
- *   current -> releases/…   atomic switch, served by nginx
+ *   current -> releases/…   atomic switch, served by the PopPitch server (apps/server)
  *   arrangements/           generated packages (never deleted unless --prune)
- *   image/                  Dockerfile + nginx config (for docker compose build)
+ *   auth/config.json        login secrets (hashes, from .env; see login-secrets.ts)
+ *   auth/singers.json       the names singers pick from (managed in the app by the admins)
+ *   uploads/                takes sent by singers (written by the server)
+ *   image/                  Dockerfile + server/ (for docker compose build)
  *   docker-compose.yml
  *
  * --no-image: only publish the release and the packages (the platform builds the image itself,
@@ -15,6 +18,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { env } from "./env";
+import { loginConfig } from "./login-secrets";
 import { run, runOk } from "./exec";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -97,11 +101,19 @@ async function main(): Promise<number> {
     ...(args.has("--prune") ? ["--delete"] : []),
   ]);
   if (withImage) {
-    await rsync(join(ROOT, "deploy") + "/", join(base, "image") + "/", [
-      "--exclude=docker-compose.yml",
+    await rsync(join(ROOT, "deploy/Dockerfile"), join(base, "image/Dockerfile"), []);
+    await rsync(join(ROOT, "apps/server/src") + "/", join(base, "image/server") + "/", [
+      "--delete",
     ]);
     await rsync(join(ROOT, "deploy/docker-compose.yml"), join(base, "docker-compose.yml"), []);
   }
+  // Login secrets (hashes only), sent on stdin. The server (uid 1000) re-reads them on change.
+  const auth = join(base, "auth");
+  const write = `mkdir -p ${q(auth)} && (umask 077 && cat > ${q(join(auth, "config.json.tmp"))}) && mv ${q(join(auth, "config.json.tmp"))} ${q(join(auth, "config.json"))} && (chown -R 1000:1000 ${q(auth)} 2>/dev/null || true)`;
+  if (dry) console.log(`[dry-run] write ${auth}/config.json`);
+  else if (host) await runOk("ssh", [host, write], { input: loginConfig(ROOT) });
+  else await runOk("sh", ["-c", write], { input: loginConfig(ROOT) });
+  console.log(`${auth}/config.json: login secrets written`);
   await sh(
     `ln -sfn ${q(join("releases", stamp))} ${q(join(base, "current.tmp"))} && mv -T ${q(join(base, "current.tmp"))} ${q(join(base, "current"))}`,
   );

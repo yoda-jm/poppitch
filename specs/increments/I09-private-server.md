@@ -10,12 +10,22 @@ organizer's machine.
 
 ## Scope
 
-- A container image (or plain static folder) serving:
-  - `/` → app build, with SPA fallback for deep links;
-  - `/arrangements/` → the content of `POPPITCH_ARRANGEMENTS_DIR`.
-- **Access control**: HTTP basic auth with one shared choir account by
-  default, credentials from `.env` (hash only). The design keeps it
-  replaceable by the hosting platform's auth later (D1).
+- A container image serving (since 2026-12-06 a small Node server without
+  dependencies, `apps/server`, instead of nginx):
+  - `/` → app build, with SPA fallback for deep links (public: it holds no song);
+  - `/arrangements/` → the content of `POPPITCH_ARRANGEMENTS_DIR`, signed-in
+    singers only;
+  - `/api/` → the login.
+- **Access control** (2026-12-06, same model as PopRecord, replacing HTTP basic
+  auth): one shared **group password** opens a session, then the singer
+  **picks their name** in a list. **Admins** (names flagged admin, or anyone
+  with the **admin password**) manage the list in the app (add, rename,
+  colour, admin flag, delete). Picking an admin's name asks for the admin
+  password (optional: without it, the session is an ordinary singer's).
+  Sessions are HttpOnly signed cookies (120 days, SameSite=Lax, Secure behind
+  HTTPS); 8 wrong passwords in a minute from one address are throttled.
+  Secrets live in `<data>/auth/config.json` (scrypt hashes + session key,
+  written by the deploy scripts from `.env`); names in `<data>/auth/singers.json`.
 - **Headers**:
   - strict CSP (self only, worker/worklet from self, no inline script);
   - `Permissions-Policy: microphone=(self)`;
@@ -31,7 +41,8 @@ organizer's machine.
   domain or IP (D8).
 
 - **Drop box for takes sent by singers** (added 2026-11-11): `PUT /uploads/<name>.zip`
-  (name `[A-Za-z0-9_-]{8,100}.zip`, ≤ 100 MB), behind the same basic auth;
+  (name `[A-Za-z0-9_-]{8,100}.zip`, ≤ 100 MB), signed-in singers only, stored
+  as `<name-slug>--<name>.zip` (the zip's `sent.json` also holds the name);
   nothing under `/uploads/` can be read, listed or deleted over HTTP. Files land
   in `<data>/uploads/` and are fetched with `npm run uploads:fetch` (rsync over
   SSH to `out/uploads/`).
@@ -43,8 +54,9 @@ accounts, uploads from the browser.
 
 ## Requirements
 
-- **I09-R1** Without credentials, nothing is served: neither app, packages
-  nor audio.
+- **I09-R1** Without the login (group password and a name), no song is
+  served: neither packages nor audio; the drop box refuses takes. The app
+  itself is public.
 - **I09-R2** No request to any third-party origin (CSP + E2E check).
 - **I09-R3** Packages are served with correct MIME types for the chosen
   codec, and range requests work (seeking in large files if streaming is
@@ -66,8 +78,8 @@ accounts, uploads from the browser.
 - **I09-Q1** Hosting target: a dedicated container on the existing home
   server, or a static folder on the existing platform? The default is a
   self-contained container so it can move later.
-- **I09-K1** Basic auth on iOS can re-prompt after the browser restarts.
-  Acceptable for v1; a session cookie login page is the fallback.
+- **I09-K1** Basic auth on iOS could re-prompt after the browser restarts:
+  replaced by the cookie login (2026-12-06).
 
 ## Validation log
 

@@ -1,112 +1,40 @@
-import {
-  createReadStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { extname, join, normalize, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { PopPitchServer } from "../server/src/app.ts";
 
 const ROOT = resolve(__dirname, "../..");
 
-const MIME: Record<string, string> = {
-  ".json": "application/json",
-  ".mp3": "audio/mpeg",
-  ".m4a": "audio/mp4",
-  ".ogg": "audio/ogg",
-  ".opus": "audio/ogg",
-  ".flac": "audio/flac",
-  ".wav": "audio/wav",
-};
-
-/** Serves POPPITCH_ARRANGEMENTS_DIR under /arrangements in dev and preview (with range support). */
-function arrangements(dir: string): Plugin {
-  const handler = (
-    req: { url?: string; headers: Record<string, string | string[] | undefined> },
-    res: import("node:http").ServerResponse,
-    next: () => void,
-  ) => {
-    const url = (req.url ?? "").split("?")[0]!;
-    if (!url.startsWith("/arrangements/")) return next();
-    const rel = normalize(decodeURIComponent(url.slice("/arrangements/".length)));
-    if (rel.startsWith("..") || rel.includes("\0")) {
-      res.statusCode = 400;
-      return res.end();
-    }
-    const file = join(dir, rel);
-    if (!existsSync(file) || !statSync(file).isFile()) {
-      res.statusCode = 404;
-      return res.end("Not found");
-    }
-    const size = statSync(file).size;
-    res.setHeader("Content-Type", MIME[extname(file)] ?? "application/octet-stream");
-    res.setHeader("Accept-Ranges", "bytes");
-    res.setHeader("Cache-Control", "no-cache");
-    const range =
-      typeof req.headers.range === "string" ? /bytes=(\d*)-(\d*)/.exec(req.headers.range) : null;
-    if (range) {
-      const start = range[1] ? Number(range[1]) : 0;
-      const end = range[2] ? Number(range[2]) : size - 1;
-      res.statusCode = 206;
-      res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
-      res.setHeader("Content-Length", String(end - start + 1));
-      createReadStream(file, { start, end }).pipe(res);
-      return;
-    }
-    res.setHeader("Content-Length", String(size));
-    createReadStream(file).pipe(res);
-  };
-  return {
-    name: "poppitch-arrangements",
-    configureServer(server) {
-      server.middlewares.use(handler);
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use(handler);
-    },
-  };
-}
-
-/** Upload name accepted by the server (same rule as deploy/nginx.conf). */
-const UPLOAD_NAME = /^\/uploads\/([A-Za-z0-9_-]{8,100}\.zip)$/;
-const UPLOAD_MAX = 100 * 1024 * 1024;
-
-/** Dev/preview twin of the server's write-only /uploads/ (takes sent by singers). */
-function uploads(dir: string): Plugin {
+/**
+ * The production server's requests (login API, song packages, take drop box) in dev and
+ * preview: the same code (apps/server), with dev secrets and data folders.
+ */
+function poppitchServer(o: {
+  authDir: string;
+  arrangementsDir: string;
+  uploadsDir: string;
+  group: string;
+  admin: string;
+}): Plugin {
+  const app = new PopPitchServer({
+    authDir: o.authDir,
+    arrangementsDir: o.arrangementsDir,
+    uploadsDir: o.uploadsDir,
+    webDir: null,
+  });
+  app.auth.setPasswords({ group: o.group, admin: o.admin });
   const handler = (
     req: import("node:http").IncomingMessage,
     res: import("node:http").ServerResponse,
     next: () => void,
   ) => {
-    const url = (req.url ?? "").split("?")[0]!;
-    if (!url.startsWith("/uploads/")) return next();
-    const m = UPLOAD_NAME.exec(url);
-    if (req.method !== "PUT" || !m) {
-      res.statusCode = req.method === "PUT" ? 400 : 405;
-      return res.end();
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    req.on("data", (c: Buffer) => {
-      size += c.length;
-      if (size <= UPLOAD_MAX) chunks.push(c);
-    });
-    req.on("end", () => {
-      if (size > UPLOAD_MAX) {
-        res.statusCode = 413;
-        return res.end();
-      }
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, m[1]!), Buffer.concat(chunks));
-      res.statusCode = 201;
-      res.end();
-    });
+    const p = (req.url ?? "").split("?")[0]!;
+    if (!/^\/(api|arrangements|uploads)\//.test(p)) return next();
+    void app.handle(req, res);
   };
   return {
-    name: "poppitch-uploads",
+    name: "poppitch-server",
     configureServer(server) {
       server.middlewares.use(handler);
     },
@@ -138,8 +66,14 @@ export default defineConfig(({ mode }) => {
     envDir: ROOT,
     plugins: [
       react(),
-      arrangements(resolve(ROOT, env.POPPITCH_ARRANGEMENTS_DIR || "out/arrangements")),
-      uploads(resolve(ROOT, env.POPPITCH_UPLOADS_DIR || "out/uploads")),
+      poppitchServer({
+        authDir: resolve(ROOT, env.POPPITCH_AUTH_DIR || "out/dev-auth"),
+        arrangementsDir: resolve(ROOT, env.POPPITCH_ARRANGEMENTS_DIR || "out/arrangements"),
+        uploadsDir: resolve(ROOT, env.POPPITCH_UPLOADS_DIR || "out/uploads"),
+        // Dev: the real passwords from .env when set, so the login looks like production.
+        group: env.POPPITCH_GROUP_PASSWORD || "dev",
+        admin: env.POPPITCH_ADMIN_PASSWORD || "admin",
+      }),
     ],
     server,
     preview: server,

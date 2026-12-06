@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { href } from "../app/router";
+import { session, useSession } from "../app/session";
 import { resetSettings, updateSettings, useSettings } from "../app/settings";
 import {
   deleteProfile,
@@ -18,6 +19,7 @@ import { bandsLabel, toleranceLabel } from "./wording";
 
 export function SettingsScreen() {
   const s = useSettings();
+  const me = useSession();
   const [profiles, setProfiles] = useState<CalibrationProfile[]>([]);
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -29,6 +31,20 @@ export function SettingsScreen() {
   return (
     <div className="screen">
       <h1>{t("settings.title")}</h1>
+      {me && typeof me === "object" && (
+        <section className="card">
+          <h2>{t("settings.account")}</h2>
+          <p>{t("settings.signedInAs", { name: me.singer?.name ?? "?" })}</p>
+          <div className="row wrap">
+            <button className="btn" onClick={() => void session.forgetSinger()}>
+              {t("login.changeName")}
+            </button>
+            <button className="btn ghost" onClick={() => void session.logout()}>
+              {t("login.logout")}
+            </button>
+          </div>
+        </section>
+      )}
       <section className="card">
         <h2>{t("settings.analysis")}</h2>
         <label className="range-setting">

@@ -4,6 +4,7 @@
  * like the published renders (specs/increments/I10). Runs in a classic worker
  * (public/synth-worker.js) that stays alive for the session, with the sound font loaded once.
  */
+import { authFetch } from "../app/session";
 import libfluidsynthUrl from "js-synthesizer/externals/libfluidsynth-2.4.6.js?url";
 import jsSynthesizerUrl from "js-synthesizer/dist/js-synthesizer.min.js?url";
 import type { Manifest } from "@poppitch/schema";
@@ -25,7 +26,7 @@ const pending = new Map<
 >();
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
-  const r = await fetch(url);
+  const r = await authFetch(url);
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return r.arrayBuffer();
 }

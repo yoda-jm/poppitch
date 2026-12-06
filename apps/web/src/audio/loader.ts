@@ -1,3 +1,4 @@
+import { authFetch } from "../app/session";
 import {
   IndexSchema,
   ManifestSchema,
@@ -14,13 +15,13 @@ import { canRenderMidi, renderPartAt } from "./synth";
 import { getAudioContext } from "./context";
 
 export async function fetchIndex(): Promise<Index> {
-  const r = await fetch(`${ARRANGEMENTS_BASE}/index.json`, { cache: "no-cache" });
+  const r = await authFetch(`${ARRANGEMENTS_BASE}/index.json`, { cache: "no-cache" });
   if (!r.ok) throw new Error(`index.json: HTTP ${r.status}`);
   return parseOrThrow(IndexSchema, await r.json(), "index.json");
 }
 
 export async function fetchManifest(songId: string, hash?: string): Promise<Manifest> {
-  const r = await fetch(
+  const r = await authFetch(
     `${ARRANGEMENTS_BASE}/${songId}/manifest.json${hash ? `?v=${encodeURIComponent(hash)}` : ""}`,
     {
       cache: hash ? "default" : "no-cache",
@@ -31,7 +32,7 @@ export async function fetchManifest(songId: string, hash?: string): Promise<Mani
 }
 
 export async function fetchPartTimeline(m: Manifest, partId: string): Promise<PartTimeline> {
-  const r = await fetch(
+  const r = await authFetch(
     `${ARRANGEMENTS_BASE}/${m.id}/timeline.json?v=${encodeURIComponent(m.contentHash)}`,
   );
   if (!r.ok) throw new Error(`timeline: HTTP ${r.status}`);
@@ -42,7 +43,7 @@ export async function fetchPartTimeline(m: Manifest, partId: string): Promise<Pa
 }
 
 async function fetchWithProgress(url: string, onBytes: (n: number) => void): Promise<ArrayBuffer> {
-  const r = await fetch(url);
+  const r = await authFetch(url);
   if (!r.ok || !r.body) throw new Error(`${url}: HTTP ${r.status}`);
   const reader = r.body.getReader();
   const chunks: Uint8Array[] = [];

@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import { useEffect, useState } from "react";
 import { getBranding } from "../app/config";
 import { session, type Me, type Singer } from "../app/session";
@@ -29,8 +30,7 @@ export function LoginScreen() {
       >
         <label>
           {t("login.password")}
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
@@ -101,8 +101,7 @@ export function NamePickerScreen({ me }: { me: Me }) {
         {needPw && (
           <label>
             {t("login.adminPassword")}
-            <input
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
               value={pw}
               onChange={(e) => setPw(e.target.value)}

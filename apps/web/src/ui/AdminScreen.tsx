@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import { useCallback, useEffect, useState } from "react";
 import { session, useSession, type Singer } from "../app/session";
 import { t } from "../i18n/i18n";
@@ -32,8 +33,7 @@ function Elevate() {
     >
       <label>
         {t("login.adminPasswordShort")}
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           value={pw}
           onChange={(e) => setPw(e.target.value)}

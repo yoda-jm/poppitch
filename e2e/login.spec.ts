@@ -15,6 +15,13 @@ test("sign in with the group password, pick a name, change name, log out", async
   await page.getByRole("button", { name: "Entrer" }).click();
   await expect(page.getByRole("alert")).toHaveText("Mot de passe incorrect");
   await pw.fill("e2e-group");
+  // The eye button shows what was typed, and hides it again.
+  await expect(pw).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+  await expect(pw).toHaveAttribute("type", "text");
+  await expect(pw).toHaveValue("e2e-group");
+  await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
+  await expect(pw).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Entrer" }).click();
   await expect(page.getByRole("heading", { name: "Qui es-tu ?" })).toBeVisible();
   // An ordinary singer cannot pick a name that is not in the list, nor see Admin.

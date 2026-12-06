@@ -1599,7 +1599,7 @@ table.diag td {
   gap: 0.35rem;
   font-weight: 700;
 }
-.form input[type="password"],
+.form .password-field input,
 .admin input:not([type]),
 .form select {
   width: 100%;
@@ -1680,4 +1680,38 @@ ul.plain {
     justify-content: flex-start;
     gap: 1rem;
   }
+}
+
+/* Password field with a show / hide button inside it */
+.password-field {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.password-field input {
+  width: 100%;
+  padding-right: 2.9rem;
+}
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: none;
+}
+.password-toggle:hover {
+  background: rgba(22, 22, 29, 0.08);
+}
+.password-toggle:focus-visible {
+  outline: 2px solid var(--pink);
 }

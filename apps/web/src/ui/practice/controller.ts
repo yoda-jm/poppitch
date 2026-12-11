@@ -43,6 +43,9 @@ import type { AnalyzeOut, AnalyzeRequest, PitchOut, SegmentAnalysis } from "../.
 import { getSettings } from "../../app/settings";
 import SignalsmithStretch, { type StretchNode } from "signalsmith-stretch";
 
+/** Input peak treated as clipping, and how long the warning stays up after the last one. */
+const CLIP_PEAK = 0.98;
+const CLIP_HOLD_MS = 3000;
 export type Mode = "idle" | "listen" | "check";
 
 export interface Snapshot {
@@ -54,6 +57,8 @@ export interface Snapshot {
   micForcedOn: string[];
   micBluetooth: boolean;
   level: number;
+  /** The input hit full scale in the last seconds: the singer should lower the gain. */
+  clipping: boolean;
   analyzing: number | null;
   results: SegmentAnalysis[] | null;
   resultsError: string | null;
@@ -148,6 +153,7 @@ export class PracticeController {
       micForcedOn: [],
       micBluetooth: false,
       level: 0,
+      clipping: false,
       analyzing: null,
       results: null,
       resultsError: null,
@@ -268,9 +274,14 @@ export class PracticeController {
       const copy = samples.slice();
       this.pitchWorker?.postMessage({ type: "chunk", firstFrame, samples: copy }, [copy.buffer]);
     });
+    let clipUntil = 0;
     this.levelTimer = window.setInterval(() => {
       const pk = this.mic?.takePeak() ?? 0;
-      this.set({ level: pk });
+      const now = performance.now();
+      if (pk >= CLIP_PEAK) clipUntil = now + CLIP_HOLD_MS;
+      const clipping = now < clipUntil;
+      if (clipping !== this.snap.clipping || pk !== this.snap.level)
+        this.set({ level: pk, clipping });
     }, 120);
     navigator.mediaDevices?.addEventListener?.("devicechange", this.onDeviceChange);
     this.set({
@@ -306,7 +317,7 @@ export class PracticeController {
     if (this.levelTimer !== null) window.clearInterval(this.levelTimer);
     this.levelTimer = null;
     navigator.mediaDevices?.removeEventListener?.("devicechange", this.onDeviceChange);
-    this.set({ micOn: false, level: 0 });
+    this.set({ micOn: false, level: 0, clipping: false });
   }
 
   private onLiveFrames(m: PitchOut): void {

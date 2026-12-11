@@ -514,6 +514,11 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
               {t("mic.showVoice")}
             </button>
           )}
+          {snap.micOn && snap.clipping && (
+            <span className="mic-clip" role="status">
+              {t("mic.clipping")}
+            </span>
+          )}
         </div>
       </header>
 

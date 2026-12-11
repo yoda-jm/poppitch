@@ -17,6 +17,9 @@ export const KEYBOARD_WIDTH = 46;
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
 const isBlack = (m: number) => BLACK_KEYS.has(((m % 12) + 12) % 12);
 
+/** Largest pitch step (semitones) drawn as a line between two consecutive frames. */
+const MAX_DRAWN_JUMP = 3;
+
 /** First index with t >= time (trace ascending in time). */
 function lowerBound(trace: readonly TracePoint[], time: number): number {
   let lo = 0;
@@ -690,6 +693,7 @@ export class Highway {
       ctx.beginPath();
       let have = false;
       let prevX = 0;
+      let prevMidi = 0;
       for (let i = first; i < to; i++) {
         const f = trace[i]!;
         if (f.t > tMax) break;
@@ -699,9 +703,13 @@ export class Highway {
         }
         const x = xOf(f.t);
         const y = yOf(f.midi);
-        if (have && x - prevX < 30) ctx.lineTo(x, y);
+        // A jump of more than a minor third between two frames is a detection flip (octave,
+        // harmonic), not a glide: start a new stroke instead of drawing a vertical line.
+        if (have && x - prevX < 30 && Math.abs(f.midi - prevMidi) <= MAX_DRAWN_JUMP)
+          ctx.lineTo(x, y);
         else ctx.moveTo(x, y);
         prevX = x;
+        prevMidi = f.midi;
         have = true;
       }
       ctx.stroke();
@@ -710,6 +718,7 @@ export class Highway {
     // 2. Perceived pitch ribbon: vibrato averaged out; colour and thickness from it.
     let prevX = 0;
     let prevY = 0;
+    let prevC = 0;
     let have = false;
     for (let i = first; i < to; i++) {
       const f = trace[i]!;
@@ -721,7 +730,9 @@ export class Highway {
       }
       const x = xOf(f.t);
       const y = yOf(c);
-      if (have && x - prevX < 30) {
+      const jump = Math.abs(c - prevC) > MAX_DRAWN_JUMP;
+      prevC = c;
+      if (have && x - prevX < 30 && !jump) {
         const dev = this.deviation(f.t, c, s.notes);
         ctx.globalAlpha = dashed ? 0.5 : Math.max(0.25, Math.min(0.9, f.conf));
         ctx.strokeStyle =

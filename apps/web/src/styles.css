@@ -494,6 +494,16 @@ progress {
   overflow: hidden;
   min-height: 36px;
 }
+.mic-clip {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: #ff4d6d;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
 .mic-on .dot {
   width: 8px;
   height: 8px;

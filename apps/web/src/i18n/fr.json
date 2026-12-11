@@ -131,6 +131,7 @@
   "mic.flag.echoCancellation": "annulation d’écho",
   "mic.flag.noiseSuppression": "réduction de bruit",
   "mic.forcedOn": "Le navigateur impose : {list}. La mesure peut en être affectée.",
+  "mic.clipping": "Ça sature : baisse le gain du micro",
   "mic.on": "micro actif",
   "mic.showVoice": "Voir ma voix",
   "mic.stop": "Couper le micro",

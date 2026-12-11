@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import {
   HarmonicDetector,
+  despike,
   analyzeTake,
   hzToMidi,
   perfTimeAt,
@@ -52,6 +53,12 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
     }
     if ((i / chunk) % 20 === 0) post({ type: "progress", done: i / req.pcm.length });
   }
+  // Brief octave/harmonic flips (hot inputs) would spike the trace and bias the note medians.
+  const clean = despike(raw.map((r) => ({ t: r.c, f0Hz: r.f0, confidence: r.conf, rmsDb: r.db })));
+  clean.forEach((f, i) => {
+    raw[i]!.f0 = f.f0Hz;
+    raw[i]!.conf = f.confidence;
+  });
   const results: SegmentAnalysis[] = [];
   req.segments.forEach((seg, k) => {
     const nextC0 = req.segments[k + 1]?.c0 ?? Infinity;

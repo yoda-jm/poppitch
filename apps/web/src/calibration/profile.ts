@@ -58,12 +58,26 @@ export function isCalibrated(p: CalibrationProfile | null): boolean {
 export async function loadProfile(
   inputDeviceId: string,
   sampleRate: number,
+  inputLabel = "",
 ): Promise<CalibrationProfile | null> {
   try {
-    return (
-      (await db.get<CalibrationProfile>(STORE_PROFILES, profileKey(inputDeviceId, sampleRate))) ??
-      null
+    const p = await db.get<CalibrationProfile>(
+      STORE_PROFILES,
+      profileKey(inputDeviceId, sampleRate),
     );
+    if (p || !inputLabel) return p ?? null;
+    // The browser renews device ids (e.g. after a reset of the site's permissions): a profile of a
+    // mic of the same name, rate and browser is the same mic; keep it under the new id.
+    const same = (await db.all<CalibrationProfile>(STORE_PROFILES))
+      .filter(
+        (x) =>
+          x.inputLabel === inputLabel && x.sampleRate === sampleRate && x.browser === browserName(),
+      )
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (!same) return null;
+    const moved = { ...same, id: profileKey(inputDeviceId, sampleRate), inputDeviceId };
+    await db.put(STORE_PROFILES, moved);
+    return moved;
   } catch {
     return null;
   }

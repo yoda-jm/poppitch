@@ -6,6 +6,10 @@ export interface MicInfo {
   /** Processing flags the browser did not turn off as requested. */
   forcedOn: string[];
   bluetooth: boolean;
+  /** The remembered mic was not found and no mic of the same name either: the default mic is open. */
+  missing: boolean;
+  /** The remembered mic had a new id (the browser renews them): found again by its name. */
+  recovered: boolean;
 }
 
 export type ChunkHandler = (firstFrame: number, samples: Float32Array) => void;
@@ -50,7 +54,11 @@ export class MicCapture {
     };
   }
 
-  static async open(ctx: AudioContext, deviceId: string | null): Promise<MicCapture> {
+  static async open(
+    ctx: AudioContext,
+    deviceId: string | null,
+    label: string | null = null,
+  ): Promise<MicCapture> {
     if (!window.isSecureContext) throw new MicError("insecure");
     if (!navigator.mediaDevices?.getUserMedia) throw new MicError("unsupported");
     if (!workletLoaded.has(ctx)) {
@@ -74,8 +82,38 @@ export class MicCapture {
     };
     if (deviceId) constraints.deviceId = { exact: deviceId };
     let stream: MediaStream;
+    let missing = false;
+    let recovered = false;
+    const gum = (c: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: c });
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+      try {
+        stream = await gum(constraints);
+      } catch (e) {
+        // A remembered mic whose id no longer exists (the browser renews ids, e.g. after a reset of
+        // the site's permissions or data, or the mic is unplugged): open the default mic (this also
+        // gets the permission, so names are visible), then look for a mic of the same name.
+        const name = e instanceof DOMException ? e.name : "";
+        if (!deviceId || (name !== "NotFoundError" && name !== "OverconstrainedError")) throw e;
+        delete constraints.deviceId;
+        stream = await gum(constraints);
+        missing = true;
+        if (label) {
+          const same = (await navigator.mediaDevices.enumerateDevices()).find(
+            (d) => d.kind === "audioinput" && d.label === label && d.deviceId !== "default",
+          );
+          if (same) {
+            try {
+              const s = await gum({ ...constraints, deviceId: { exact: same.deviceId } });
+              stream.getTracks().forEach((t) => t.stop());
+              stream = s;
+              missing = false;
+              recovered = true;
+            } catch {
+              // keep the default mic
+            }
+          }
+        }
+      }
     } catch (e) {
       const name = e instanceof DOMException ? e.name : "";
       if (name === "NotAllowedError" || name === "SecurityError") throw new MicError("denied");
@@ -95,6 +133,8 @@ export class MicCapture {
       settings,
       forcedOn,
       bluetooth: BLUETOOTH.test(track.label),
+      missing,
+      recovered,
     };
     return new MicCapture(ctx, stream, info);
   }

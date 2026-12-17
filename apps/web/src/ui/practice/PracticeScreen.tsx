@@ -532,6 +532,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
           </p>
         )}
         {snap.micError && <MicErrorBanner kind={snap.micError} />}
+        {snap.micMissing && <MissingMicBanner />}
         {snap.micOn && snap.micBluetooth && <p className="banner warn">{t("mic.bluetooth")}</p>}
         {snap.micOn && snap.micForcedOn.length > 0 && (
           <p className="banner">
@@ -1079,6 +1080,28 @@ function MixPanel() {
         />
         {t("mix.showCents")}
       </label>
+    </div>
+  );
+}
+
+/** The remembered mic is not detected (unplugged, or its id renewed by the browser): the default mic
+ * is in use; "Oublier ce micro" drops the remembered choice. */
+export function MissingMicBanner() {
+  const [gone, setGone] = useState(false);
+  const { inputDeviceId, inputDeviceLabel } = getSettings();
+  if (gone || !inputDeviceId) return null;
+  return (
+    <div className="banner warn" role="status">
+      {inputDeviceLabel ? t("mic.missing", { label: inputDeviceLabel }) : t("mic.missingUnnamed")}{" "}
+      <button
+        className="btn small"
+        onClick={() => {
+          updateSettings({ inputDeviceId: null, inputDeviceLabel: null });
+          setGone(true);
+        }}
+      >
+        {t("mic.forget")}
+      </button>
     </div>
   );
 }

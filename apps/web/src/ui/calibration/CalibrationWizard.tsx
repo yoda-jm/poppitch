@@ -28,7 +28,8 @@ import {
 import { href } from "../../app/router";
 import { getSettings, updateSettings } from "../../app/settings";
 import { approx, num, t } from "../../i18n/i18n";
-import { MicErrorBanner } from "../practice/PracticeScreen";
+import { MicErrorBanner, MissingMicBanner } from "../practice/PracticeScreen";
+import { toast } from "../toast";
 
 type Step = "setup" | "input" | "roundtrip" | "clicks" | "ear" | "av" | "summary";
 const STEPS: Step[] = ["setup", "input", "roundtrip", "clicks", "ear", "av", "summary"];
@@ -111,10 +112,19 @@ export function CalibrationWizard() {
     setMicError(null);
     try {
       const ctx = await resumeAudio();
-      const m = await MicCapture.open(ctx, deviceId);
+      const s = getSettings();
+      const m = await MicCapture.open(
+        ctx,
+        deviceId,
+        deviceId === s.inputDeviceId ? s.inputDeviceLabel : null,
+      );
+      if (m.info.recovered) {
+        updateSettings({ inputDeviceId: m.info.deviceId, inputDeviceLabel: m.info.label });
+        toast(t("mic.recovered", { label: m.info.label }));
+      }
       setMic(m);
       setDevices(await listInputs());
-      const existing = await loadProfile(m.info.deviceId, ctx.sampleRate);
+      const existing = await loadProfile(m.info.deviceId, ctx.sampleRate, m.info.label);
       setProfile(
         existing ??
           emptyProfile(
@@ -276,7 +286,7 @@ export function CalibrationWizard() {
     if (!profile) return;
     const p = { ...profile, createdAt: Date.now() };
     await saveProfile(p);
-    if (mic) updateSettings({ inputDeviceId: mic.info.deviceId });
+    if (mic) updateSettings({ inputDeviceId: mic.info.deviceId, inputDeviceLabel: mic.info.label });
     setProfile(p);
     setStep("summary");
   };
@@ -329,6 +339,7 @@ export function CalibrationWizard() {
                   ))}
                 </select>
               </label>
+              {mic.info.missing && <MissingMicBanner />}
               <p className="small muted">{t("cal.setup.output")}</p>
               {mic.info.bluetooth && <p className="banner warn">{t("mic.bluetooth")}</p>}
               {mic.info.forcedOn.length > 0 && (

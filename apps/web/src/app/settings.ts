@@ -8,6 +8,8 @@ export interface Settings {
   pitchToleranceCents: number;
   keepTakeAudio: boolean;
   inputDeviceId: string | null;
+  /** Name of the chosen mic: finds it again when the browser renews its ids. */
+  inputDeviceLabel: string | null;
   showCents: boolean;
   showLyrics: boolean;
   showTargets: boolean;
@@ -36,6 +38,7 @@ const DEFAULTS: Settings = {
   pitchToleranceCents: DEFAULT_PITCH_TOLERANCE_CENTS,
   keepTakeAudio: false,
   inputDeviceId: null,
+  inputDeviceLabel: null,
   showCents: false,
   showLyrics: true,
   showTargets: true,

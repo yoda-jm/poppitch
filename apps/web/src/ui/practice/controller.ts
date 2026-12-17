@@ -40,7 +40,9 @@ import {
 } from "../../calibration/profile";
 import type { TracePoint } from "../../render/highway";
 import type { AnalyzeOut, AnalyzeRequest, PitchOut, SegmentAnalysis } from "../../workers/protocol";
-import { getSettings } from "../../app/settings";
+import { getSettings, updateSettings } from "../../app/settings";
+import { toast } from "../toast";
+import { t } from "../../i18n/i18n";
 import SignalsmithStretch, { type StretchNode } from "signalsmith-stretch";
 
 /** Input peak treated as clipping, and how long the warning stays up after the last one. */
@@ -53,6 +55,8 @@ export interface Snapshot {
   playing: boolean;
   micOn: boolean;
   micError: MicError["kind"] | null;
+  /** The chosen mic is not detected: the default one is used (offer to forget it). */
+  micMissing: boolean;
   micLabel: string;
   micForcedOn: string[];
   micBluetooth: boolean;
@@ -149,6 +153,7 @@ export class PracticeController {
       playing: false,
       micOn: false,
       micError: null,
+      micMissing: false,
       micLabel: "",
       micForcedOn: [],
       micBluetooth: false,
@@ -216,7 +221,7 @@ export class PracticeController {
 
   private async refreshProfile(): Promise<void> {
     if (!this.mic) return;
-    const p = await loadProfile(this.mic.info.deviceId, this.ctx.sampleRate);
+    const p = await loadProfile(this.mic.info.deviceId, this.ctx.sampleRate, this.mic.info.label);
     this.profile = p;
     this.set({
       calibrated: isCalibrated(p),
@@ -256,7 +261,15 @@ export class PracticeController {
     if (this.mic) return true;
     await resumeAudio();
     try {
-      this.mic = await MicCapture.open(this.ctx, getSettings().inputDeviceId);
+      const s = getSettings();
+      this.mic = await MicCapture.open(this.ctx, s.inputDeviceId, s.inputDeviceLabel);
+      if (this.mic.info.recovered) {
+        updateSettings({
+          inputDeviceId: this.mic.info.deviceId,
+          inputDeviceLabel: this.mic.info.label,
+        });
+        toast(t("mic.recovered", { label: this.mic.info.label }));
+      }
     } catch (e) {
       this.set({ micError: e instanceof MicError ? e.kind : "other" });
       return false;
@@ -287,6 +300,7 @@ export class PracticeController {
     this.set({
       micOn: true,
       micError: null,
+      micMissing: this.mic.info.missing,
       micLabel: this.mic.info.label,
       micForcedOn: this.mic.info.forcedOn,
       micBluetooth: this.mic.info.bluetooth,

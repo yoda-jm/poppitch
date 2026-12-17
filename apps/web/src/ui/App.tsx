@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { refreshSession, session, useSession } from "../app/session";
 import { getBranding } from "../app/config";
 import { href, navigate, useRoute, type Route } from "../app/router";
 import { getSettings } from "../app/settings";
 import { t } from "../i18n/i18n";
+import { AdminLinkRedeem, adminLinkToken } from "./AdminLink";
 import { CalibrationWizard } from "./calibration/CalibrationWizard";
 import { DiagnosticsScreen } from "./DiagnosticsScreen";
 import { PracticeScreen } from "./practice/PracticeScreen";
@@ -50,9 +51,11 @@ function screen(r: Route) {
 export function App() {
   const me = useSession();
   const route = useRoute();
+  const [linkToken, setLinkToken] = useState(adminLinkToken);
   useEffect(() => {
-    void refreshSession();
-  }, []);
+    if (!linkToken) void refreshSession();
+  }, [linkToken]);
+  if (linkToken) return <AdminLinkRedeem token={linkToken} onDone={() => setLinkToken(null)} />;
   if (me === null)
     return (
       <div className="screen center">

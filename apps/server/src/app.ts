@@ -103,6 +103,29 @@ export class PopPitchServer {
       this.auth.setSession(req, res, { ...ctx.session!, admin: true });
       json(res, 200, { ok: true });
     });
+    // admin by a link sent by e-mail (instead of the admin password)
+    r("GET", "/api/auth", "none", (_req, res) =>
+      json(res, 200, { magicLink: this.auth.magicLinks() }),
+    );
+    r("POST", "/api/admin/link", "none", async (req, res) => {
+      const b = await readJson<{ email?: string; singerId?: string }>(req);
+      const out = await this.auth.sendLink(
+        req,
+        {
+          email: b.email ? String(b.email) : undefined,
+          singerId: b.singerId ? String(b.singerId) : undefined,
+        },
+        (id) => this.singers.get(id)?.name ?? null,
+        (name) =>
+          this.singers.all().find((x) => x.name.toLowerCase() === name.toLowerCase())?.id ?? null,
+      );
+      json(res, 200, { ok: true, ...out });
+    });
+    r("POST", "/api/admin/link/redeem", "none", async (req, res, ctx) => {
+      const b = await readJson<{ token?: string }>(req);
+      this.auth.redeemLink(req, res, ctx.session, String(b.token ?? ""));
+      json(res, 200, { ok: true });
+    });
     r("POST", "/api/me/singer", "session", async (req, res, ctx) => {
       const b = await readJson<{ id?: string; name?: string; password?: string }>(req);
       let singer: Singer;

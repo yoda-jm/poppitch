@@ -2,6 +2,7 @@ import { PasswordInput } from "./PasswordInput";
 import { useCallback, useEffect, useState } from "react";
 import { session, useSession, type Singer } from "../app/session";
 import { t } from "../i18n/i18n";
+import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
 /** Admins: the list of names singers pick from. Others: the admin password form. */
 export function AdminScreen() {
@@ -18,6 +19,33 @@ export function AdminScreen() {
 function Elevate() {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
+  const me = useSession();
+  const magic = useMagicLink();
+  const singer = me && typeof me === "object" ? me.singer : null;
+  return (
+    <>
+      {magic && (
+        <div className="card form">
+          <AdminLinkAsk singerId={singer?.admin ? singer.id : undefined} />
+        </div>
+      )}
+      {magic && <p className="muted small">{t("adminLink.orPassword")}</p>}
+      <PasswordForm pw={pw} setPw={setPw} err={err} setErr={setErr} />
+    </>
+  );
+}
+
+function PasswordForm({
+  pw,
+  setPw,
+  err,
+  setErr,
+}: {
+  pw: string;
+  setPw: (s: string) => void;
+  err: string;
+  setErr: (s: string) => void;
+}) {
   return (
     <form
       className="card form"

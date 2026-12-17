@@ -4,20 +4,47 @@
  *   - the admin password opens or raises a session to admin (manages the list of names);
  *   - a name flagged admin asks for the admin password when picked (optional: without it, the
  *     session is an ordinary singer's).
+ *   - or, without the admin password, a single-use link sent by e-mail to an admin address
+ *     (`admins` in config.json, sent through `mail`) raises the session that opens it the same
+ *     way; pending links are kept in <auth>/links.json (hashed).
  * Secrets live in <auth>/config.json (scrypt hashes and the session signing key), written by
  * the deploy script. Sessions are signed cookies: nothing to store on the server.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clientIp, cookies, fail } from "./http.ts";
+import { sendMail, type MailConfig } from "./mail.ts";
 
 export interface Secrets {
   groupPassword?: string;
   adminPassword?: string;
   sessionKey?: string;
+  /** who may get an admin link by e-mail; `singer` = their name in the app (one click from it) */
+  admins?: { email: string; singer?: string }[];
+  mail?: MailConfig;
+  /** https://host of the app, for the links in e-mails (never taken from the request) */
+  publicUrl?: string;
 }
+
+interface LinkRec {
+  /** sha256 of the token */
+  h: string;
+  email: string;
+  singerId: string | null;
+  at: number;
+  exp: number;
+  used?: number;
+}
+
+const LINK_MINUTES = 15;
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const maskEmail = (e: string) =>
+  e.replace(
+    /^(.)([^@]*)(@.*)$/,
+    (_m, a: string, b: string, d: string) => `${a}${"•".repeat(Math.min(6, b.length))}${d}`,
+  );
 
 /** A signed-in device: `singerId` once a name is picked. */
 export interface Session {
@@ -48,12 +75,15 @@ export function checkPassword(pw: string, stored: string | undefined): boolean {
 
 export class Auth {
   private readonly file: string;
+  private readonly linksFile: string;
+  private linkAsks = new Map<string, { n: number; until: number }>();
   private cache: { mtime: number; secrets: Secrets } = { mtime: -1, secrets: {} };
   private failures = new Map<string, { n: number; until: number }>();
 
   constructor(dir: string) {
     mkdirSync(dir, { recursive: true });
     this.file = join(dir, "config.json");
+    this.linksFile = join(dir, "links.json");
     if (!this.secrets().sessionKey)
       this.write({ sessionKey: randomBytes(32).toString("base64url") });
   }
@@ -150,12 +180,12 @@ export class Auth {
     return ip;
   }
 
-  private failed(ip: string): never {
+  private failed(ip: string, msg = "Mot de passe incorrect"): never {
     const f = this.failures.get(ip);
     const n = f && f.until > Date.now() ? f.n + 1 : 1;
     this.failures.set(ip, { n, until: Date.now() + 60_000 });
     if (this.failures.size > 10_000) this.failures.clear();
-    return fail(401, "Mot de passe incorrect");
+    return fail(401, msg);
   }
 
   /** Group password → session without a name; the admin password opens it as admin. */
@@ -167,6 +197,120 @@ export class Auth {
     if (!admin && !checkPassword(password, s.groupPassword)) this.failed(ip);
     this.setSession(req, res, { singerId: null, admin });
     return { admin };
+  }
+
+  /** Whether admin links by e-mail are set up (the login screens offer them then). */
+  magicLinks(): boolean {
+    const s = this.secrets();
+    return !!(s.mail?.host && s.mail.from && s.admins?.length);
+  }
+
+  private links(): LinkRec[] {
+    try {
+      const all = JSON.parse(readFileSync(this.linksFile, "utf8")) as LinkRec[];
+      return all.filter((l) => l.exp > Date.now() - 86400_000);
+    } catch {
+      return [];
+    }
+  }
+  private saveLinks(l: LinkRec[]): void {
+    writeFileSync(this.linksFile + ".tmp", JSON.stringify(l) + "\n", { mode: 0o600 });
+    renameSync(this.linksFile + ".tmp", this.linksFile);
+  }
+
+  /**
+   * Sends a single-use admin link (valid LINK_MINUTES) to an admin address: the one of the admin
+   * name `singerId`, or `email` if it is in the list. An unknown address gets the same answer as
+   * a known one (nothing tells which addresses are admins).
+   */
+  async sendLink(
+    req: IncomingMessage,
+    b: { email?: string; singerId?: string },
+    singerName: (id: string) => string | null,
+    singerIdOf: (name: string) => string | null,
+  ): Promise<{ sentTo: string | null }> {
+    const ip = clientIp(req);
+    const t = Date.now();
+    const a = this.linkAsks.get(ip);
+    const live = a && a.until > t;
+    if (live && a.n >= 6) fail(429, "Trop de demandes, réessaie dans quelques minutes");
+    this.linkAsks.set(ip, { n: live ? a.n + 1 : 1, until: live ? a.until : t + 10 * 60_000 });
+    const s = this.secrets();
+    if (!this.magicLinks()) fail(503, "L'envoi de lien par e-mail n'est pas configuré");
+    let entry: { email: string; singer?: string } | undefined;
+    if (b.singerId) {
+      const name = singerName(b.singerId);
+      entry = s.admins!.find((x) => !!name && x.singer?.toLowerCase() === name.toLowerCase());
+      if (!entry) fail(400, "Pas d'adresse e-mail admin pour ce nom");
+    } else {
+      const email = String(b.email ?? "")
+        .trim()
+        .toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+$/.test(email)) fail(400, "Adresse e-mail invalide");
+      entry = s.admins!.find((x) => x.email.toLowerCase() === email);
+      if (!entry) return { sentTo: null };
+    }
+    const email = entry!.email;
+    const links = this.links();
+    if (links.some((l) => l.email === email && !l.used && l.at > t - 60_000))
+      fail(
+        429,
+        "Un lien vient de partir à cette adresse : regarde tes e-mails (ou réessaie dans une minute)",
+      );
+    const token = randomBytes(32).toString("base64url");
+    const rec: LinkRec = {
+      h: sha256(token),
+      email,
+      singerId: entry!.singer ? singerIdOf(entry!.singer) : null,
+      at: t,
+      exp: t + LINK_MINUTES * 60_000,
+    };
+    this.saveLinks([...links, rec]);
+    const base = (s.publicUrl ?? `http://${req.headers.host ?? "localhost"}`).replace(/\/$/, "");
+    const link = `${base}/#/admin-link/${token}`;
+    const app = s.mail!.fromName || "PopPitch";
+    try {
+      await sendMail(s.mail!, {
+        to: email,
+        subject: `${app} : ton lien admin`,
+        text:
+          `Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :\n\n${link}\n\n` +
+          `Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.\n` +
+          `Si tu n'as rien demandé, ignore ce message.\n`,
+        html:
+          `<p>Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :</p>` +
+          `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#e0457b;color:#fff;border-radius:8px;text-decoration:none">Devenir admin sur cet appareil</a></p>` +
+          `<p style="color:#666;font-size:13px">Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.<br>Si tu n'as rien demandé, ignore ce message.</p>`,
+      });
+    } catch (e) {
+      this.saveLinks(this.links().filter((l) => l.h !== rec.h));
+      console.error("admin link mail:", (e as Error).message);
+      fail(502, "L'e-mail n'a pas pu partir. Réessaie plus tard ou utilise le mot de passe admin.");
+    }
+    return { sentTo: b.singerId ? maskEmail(email) : null };
+  }
+
+  /** The link's token -> this browser's session becomes admin (a new session if it has none). */
+  redeemLink(
+    req: IncomingMessage,
+    res: ServerResponse,
+    session: Session | null,
+    token: string,
+  ): void {
+    const ip = this.throttle(req);
+    const h = sha256(String(token));
+    const links = this.links();
+    const rec = links.find((l) => l.h === h && !l.used && l.exp > Date.now());
+    if (!rec) this.failed(ip, "Lien expiré ou déjà utilisé : demandes-en un autre");
+    rec!.used = Date.now();
+    this.saveLinks(links);
+    if (session)
+      this.setSession(req, res, {
+        ...session,
+        admin: true,
+        singerId: session.singerId ?? rec!.singerId,
+      });
+    else this.setSession(req, res, { singerId: rec!.singerId, admin: true });
   }
 
   /** Checks the admin password (throttled like the login). */

@@ -92,6 +92,14 @@ export const session = {
     await call("POST", "/api/admin", { password });
     await refreshSession();
   },
+  authOptions: () => call<{ magicLink: boolean }>("GET", "/api/auth"),
+  /** an admin link by e-mail: to the address of this admin name, or to this address if it is an admin's */
+  adminLink: (b: { singerId?: string; email?: string }) =>
+    call<{ ok: true; sentTo: string | null }>("POST", "/api/admin/link", b),
+  async redeemAdminLink(token: string): Promise<void> {
+    await call("POST", "/api/admin/link/redeem", { token });
+    await refreshSession();
+  },
   async pickSinger(id: string, password?: string): Promise<void> {
     await call("POST", "/api/me/singer", password ? { id, password } : { id });
     await refreshSession();

@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { getBranding } from "../app/config";
 import { session, type Me, type Singer } from "../app/session";
 import { t } from "../i18n/i18n";
+import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
 /** Group password (the admin password works too, and opens the session as admin). */
 export function LoginScreen() {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const magic = useMagicLink();
   return (
     <div className="screen center login">
       <div className="brand big">{getBranding().appName}</div>
@@ -46,6 +48,12 @@ export function LoginScreen() {
           {t("login.enter")}
         </button>
       </form>
+      {magic && (
+        <details className="card form">
+          <summary className="muted">{t("adminLink.loginSummary")}</summary>
+          <AdminLinkAsk />
+        </details>
+      )}
     </div>
   );
 }
@@ -62,6 +70,7 @@ export function NamePickerScreen({ me }: { me: Me }) {
   }, []);
   const chosen = singers?.find((s) => s.id === id);
   const needPw = !!chosen?.admin && !me.admin;
+  const magic = useMagicLink();
   return (
     <div className="screen center login">
       <h1>{t("login.who")}</h1>
@@ -98,7 +107,21 @@ export function NamePickerScreen({ me }: { me: Me }) {
             </select>
           </span>
         </label>
-        {needPw && (
+        {needPw && magic && (
+          <div className="admin-choice">
+            <span className="muted small">{t("adminLink.pickerHelp", { name: chosen.name })}</span>
+            <AdminLinkAsk singerId={chosen.id} />
+            <details>
+              <summary className="muted small">{t("adminLink.orPassword")}</summary>
+              <PasswordInput
+                autoComplete="current-password"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+              />
+            </details>
+          </div>
+        )}
+        {needPw && !magic && (
           <label>
             {t("login.adminPassword")}
             <PasswordInput

@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createTcpServer } from "node:net";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -57,6 +58,100 @@ function client() {
 
 const alice = () => app.singers.all().find((s) => s.name === "Alice")!;
 const chef = () => app.singers.all().find((s) => s.name === "Chef")!;
+
+describe("admin link by e-mail", () => {
+  it("single use, then the session is admin; the password stays as a fallback", async () => {
+    const mails: string[] = [];
+    const smtp = createTcpServer((s) => {
+      s.write("220 test ESMTP\r\n");
+      let data = false;
+      let buf = "";
+      s.on("data", (d) => {
+        buf += d.toString();
+        for (;;) {
+          if (data) {
+            const e = buf.indexOf("\r\n.\r\n");
+            if (e < 0) return;
+            mails.push(buf.slice(0, e));
+            buf = buf.slice(e + 5);
+            data = false;
+            s.write("250 queued\r\n");
+            continue;
+          }
+          const i = buf.indexOf("\r\n");
+          if (i < 0) return;
+          const l = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          if (/^EHLO/i.test(l)) s.write("250-test\r\n250 8BITMIME\r\n");
+          else if (/^DATA/i.test(l)) {
+            data = true;
+            s.write("354 go\r\n");
+          } else if (/^QUIT/i.test(l)) s.end("221 bye\r\n");
+          else s.write("250 ok\r\n");
+        }
+      });
+    });
+    await new Promise<void>((r) => smtp.listen(0, "127.0.0.1", r));
+    try {
+      const c = client();
+      expect(await (await c("/api/auth")).json()).toEqual({ magicLink: false });
+      const cfgFile = join(dir, "auth", "config.json");
+      const cfg = JSON.parse(readFileSync(cfgFile, "utf8")) as object;
+      writeFileSync(
+        cfgFile,
+        JSON.stringify({
+          ...cfg,
+          publicUrl: "https://app.test",
+          mail: {
+            host: "127.0.0.1",
+            port: (smtp.address() as AddressInfo).port,
+            from: "app@test.example",
+          },
+          admins: [{ singer: "Chef", email: "chef+app@mail.test" }],
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      expect(await (await c("/api/auth")).json()).toEqual({ magicLink: true });
+      // an address that is not an admin's: same answer, no mail
+      expect(
+        (await c("/api/admin/link", { method: "POST" }, { email: "x@mail.test" })).status,
+      ).toBe(200);
+      expect(mails.length).toBe(0);
+      await c("/api/login", { method: "POST" }, { password: "chorale-1234" });
+      const r = await c("/api/admin/link", { method: "POST" }, { singerId: chef().id });
+      expect(r.status).toBe(200);
+      expect(((await r.json()) as { sentTo: string }).sentTo).toMatch(/^c•+@mail\.test$/);
+      expect(mails.length).toBe(1);
+      expect(mails[0]).toMatch(/^Message-ID: <[0-9a-f]+@test\.example>$/m);
+      const text = Buffer.from(
+        mails[0]!
+          .split(
+            "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+          )[1]!
+          .split("--")[0]!
+          .replace(/\s/g, ""),
+        "base64",
+      ).toString("utf8");
+      const token = /https:\/\/app\.test\/#\/admin-link\/([A-Za-z0-9_-]+)/.exec(text)?.[1];
+      expect(token).toBeTruthy();
+      // this browser has a session without a name: it becomes admin, with the admin's name
+      expect((await c("/api/admin/link/redeem", { method: "POST" }, { token })).status).toBe(200);
+      const me = (await (await c("/api/me")).json()) as {
+        admin: boolean;
+        singer: { name: string };
+      };
+      expect(me.admin).toBe(true);
+      expect(me.singer.name).toBe("Chef");
+      // single use
+      const d = client();
+      expect((await d("/api/admin/link/redeem", { method: "POST" }, { token })).status).toBe(401);
+      expect((await d("/api/me")).status).toBe(401);
+      expect(readFileSync(join(dir, "auth", "links.json"), "utf8")).not.toContain(token!);
+    } finally {
+      smtp.close();
+    }
+  });
+});
 
 describe("login: group password, then pick a name", () => {
   it("the app is public, the songs are not", async () => {

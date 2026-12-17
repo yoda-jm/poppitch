@@ -18,7 +18,8 @@
  *
  * Settings (.env): POPPITCH_VIBE_HOST (ssh target), POPPITCH_VIBE_ROOT (platform folder),
  * POPPITCH_VIBE_DOMAIN (apps domain), POPPITCH_VIBE_NAME (default "poppitch"),
- * POPPITCH_GROUP_PASSWORD, POPPITCH_ADMIN_PASSWORD, POPPITCH_SESSION_KEY (generated if missing).
+ * POPPITCH_GROUP_PASSWORD, POPPITCH_ADMIN_PASSWORD, POPPITCH_SESSION_KEY (generated if missing),
+ * and for admin links by e-mail the POPPITCH_ADMIN_EMAILS / POPPITCH_MAIL_* of login-secrets.ts.
  */
 import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -88,7 +89,11 @@ async function main(): Promise<number> {
       "--no-image",
       ...args.filter((a) => a === "--no-build" || a === "--prune"),
     ],
-    { POPPITCH_DEPLOY_HOST: host, POPPITCH_DEPLOY_PATH: data },
+    {
+      POPPITCH_DEPLOY_HOST: host,
+      POPPITCH_DEPLOY_PATH: data,
+      POPPITCH_PUBLIC_URL: env("POPPITCH_PUBLIC_URL", `https://${fqdn}`),
+    },
   );
 
   step("Register the app");

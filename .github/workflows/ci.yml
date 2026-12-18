@@ -32,6 +32,29 @@ jobs:
       - run: npm test
       - run: npm run build -w @poppitch/web
 
+  importer-browser:
+    name: Importer tests and browser tests (MuseScore, Chrome, fake microphone)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: MuseScore headless, FluidSynth, sound font, lame, ffmpeg
+        run: sudo sh scripts/install-musescore.sh
+      - run: npm ci
+      - name: All tests, the importer ones included
+        run: npm test
+      - name: Browser tests (system Chrome)
+        run: npx playwright test --trace off
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
+
   images:
     name: Docker images (server, importer)
     needs: [app]
@@ -106,7 +129,11 @@ jobs:
           grep -q '"Frère Jacques (round)"' "$RUNNER_TEMP/packages/index.json"
       - name: Push the images
         if: github.event_name != 'pull_request'
+        env:
+          TAGS: |
+            ${{ steps.server.outputs.tags }}
+            ${{ steps.importer.outputs.tags }}
         run: |
-          for t in ${{ steps.server.outputs.tags }} ${{ steps.importer.outputs.tags }}; do
-            docker push "$t"
+          echo "$TAGS" | while read -r t; do
+            if [ -n "$t" ]; then docker push "$t"; fi
           done

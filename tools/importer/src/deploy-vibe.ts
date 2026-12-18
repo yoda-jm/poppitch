@@ -18,7 +18,8 @@
  *
  * Settings (.env): POPPITCH_VIBE_HOST (ssh target), POPPITCH_VIBE_ROOT (platform folder),
  * POPPITCH_VIBE_DOMAIN (apps domain), POPPITCH_VIBE_NAME (default "poppitch"),
- * POPPITCH_GROUP_PASSWORD, POPPITCH_ADMIN_PASSWORD, POPPITCH_SESSION_KEY (generated if missing),
+ * POPPITCH_GROUP_PASSWORD, POPPITCH_ADMIN_PASSWORD, POPPITCH_SESSION_KEY, POPPITCH_API_TOKEN
+ * (generated if missing),
  * and for admin links by e-mail the POPPITCH_ADMIN_EMAILS / POPPITCH_MAIL_* of login-secrets.ts.
  */
 import { spawn } from "node:child_process";

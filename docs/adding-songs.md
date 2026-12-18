@@ -24,8 +24,12 @@ Any MuseScore Studio 4 score works; these habits make the import clean:
   targets, and the report says which line was sung.
 - **Name the parts** the way singers know them (Soprano, Alto 1, Baritone…): the name is the
   label in the app. Two parts with the same name are numbered in staff order.
-- **Instruments and percussion** (piano, beatbox, body percussion) are kept as accompaniment:
-  they are heard but never a target.
+- **Instruments** (piano, guitar…) and drum kits are kept as accompaniment: they are heard but
+  never a target.
+- **Vocal and body percussion** become rhythm parts when the part's name says so ("Vocal
+  Percussion", "VP", "Beatbox", "Body percussion", "Claps"…): practice judges the timing of each
+  hit, not the pitch. Write them on a percussion staff with a MuseScore drum set; the names of
+  its sounds ("B", "Pf", "ts"…) label the lanes in the app.
 - **Repeats, voltas, D.S./D.C. al coda/fine** are unrolled. Keep the `.mscz`: MusicXML exports
   from MuseScore 4 drop the D.S./coda jumps, so the importer prefers `.mscz` when a song exists
   in several formats.
@@ -72,7 +76,8 @@ file:
 - **Shown name** of each part, and whether it is **sung**. A new name, or a part taken out,
   shows at once. A part made singable needs its practice audio: it appears after the next
   import. When `POPPITCH_URL` and `POPPITCH_API_TOKEN` are set, the importer reads these
-  settings from the server first (`--no-settings` to skip). Percussion parts cannot be sung.
+  settings from the server first (`--no-settings` to skip). A percussion part made singable is
+  practised for its rhythm.
 
 The settings live on the server (`<auth>/songs.json`), keyed by song and part id.
 

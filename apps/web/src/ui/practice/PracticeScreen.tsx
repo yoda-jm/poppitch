@@ -265,7 +265,9 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
       measures,
       marks: song.timeline.marks,
       tempoMap: song.manifest.tempoMap,
-      trace: reviewing ? reviewTrace : ctrl.live,
+      // A rhythm part has no pitch to follow: its lanes instead of a voice trace.
+      trace: part.rhythm ? [] : reviewing ? reviewTrace : ctrl.live,
+      ...(part.rhythm ? { rhythmLanes: part.rhythm.lanes } : {}),
       toleranceCents: thresholds.sustainAcceptableCents,
       timeScale: reviewing ? (seg?.rate ?? 1) : ctrl.player.rate,
       loop:
@@ -286,6 +288,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
   }, [
     ctrl,
     song,
+    part.rhythm,
     measures,
     thresholds.sustainAcceptableCents,
     loop,
@@ -491,7 +494,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
             <span className="pill">{part.label}</span>
             <span>{t("practice.measure", { n: hud.measure })}</span>
             <span>{tempo}</span>
-            {part.range && (
+            {part.range && !part.rhythm && (
               <span className="hide-narrow">
                 {midiName(part.range.minMidi)}–{midiName(part.range.maxMidi)}
               </span>
@@ -543,7 +546,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
         )}
         {snap.micOn && !snap.calibrated && (
           <p className="banner">
-            {t("practice.notCalibrated")}{" "}
+            {t(part.rhythm ? "practice.notCalibratedRhythm" : "practice.notCalibrated")}{" "}
             <a href={href({ name: "calibration" })}>{t("practice.calibrateNow")}</a>
           </p>
         )}

@@ -17,6 +17,8 @@ export interface XmlEvent {
   tieStop: number[];
   grace: boolean;
   unpitched: boolean;
+  /** Unpitched notes: the names of the sounds (MuseScore drum set entries, e.g. "Kick"). */
+  sounds: string[];
   staff: number;
   voice: string;
   lyrics: XmlLyric[];
@@ -50,6 +52,8 @@ export interface XmlPart {
   instrumentSound: string;
   midiChannel: number | null;
   midiProgram: number | null;
+  /** score-instrument id → instrument name (the sounds of a drum set). */
+  instruments: Record<string, string>;
   staves: number;
   measures: XmlMeasure[];
   hasUnpitched: boolean;
@@ -181,7 +185,11 @@ export function parseMusicXml(xml: string): XmlScore {
     const id = attrs(sp).id ?? "";
     const si = child(sp, "score-instrument");
     const mi = child(sp, "midi-instrument");
+    const instruments: Record<string, string> = {};
+    for (const x of childrenNamed(sp, "score-instrument"))
+      instruments[attrs(x).id ?? ""] = childText(x, "instrument-name").trim();
     partInfo.set(id, {
+      instruments,
       id,
       name: childText(sp, "part-name").trim(),
       instrumentSound: si ? childText(si, "instrument-sound") : "",
@@ -202,6 +210,7 @@ export function parseMusicXml(xml: string): XmlScore {
       instrumentSound: "",
       midiChannel: null,
       midiProgram: null,
+      instruments: {},
     };
     let divisions = 1;
     let timeSig: [number, number] = [4, 4];
@@ -261,6 +270,16 @@ export function parseMusicXml(xml: string): XmlScore {
           const unpitched = hasChild(el, "unpitched");
           if (unpitched) hasUnpitched = true;
           let midi = -1;
+          const sounds: string[] = [];
+          const up = child(el, "unpitched");
+          if (up) {
+            // Where it sits on the staff: the lane of a rhythm part.
+            const step = STEPS[childText(up, "display-step")];
+            const octave = Number(childText(up, "display-octave"));
+            if (step !== undefined && octave) midi = (octave + 1) * 12 + step;
+            const ins = child(el, "instrument");
+            sounds.push((ins && info.instruments[attrs(ins).id ?? ""]) || "");
+          }
           const pitch = child(el, "pitch");
           if (pitch) {
             const step = STEPS[childText(pitch, "step")] ?? 0;
@@ -299,7 +318,10 @@ export function parseMusicXml(xml: string): XmlScore {
           const staff = Number(childText(el, "staff")) || 1;
           const voice = childText(el, "voice") || "1";
           if (isChord && lastEvent && !grace) {
-            if (midi >= 0) lastEvent.pitches.push(midi);
+            if (midi >= 0) {
+              lastEvent.pitches.push(midi);
+              if (unpitched) lastEvent.sounds.push(sounds[0] ?? "");
+            }
             if (ties.includes("start") && midi >= 0) lastEvent.tieStart.push(midi);
             if (ties.includes("stop") && midi >= 0) lastEvent.tieStop.push(midi);
             for (const f of flags) lastEvent.flags.add(f);
@@ -314,6 +336,7 @@ export function parseMusicXml(xml: string): XmlScore {
             tieStop: ties.includes("stop") && midi >= 0 ? [midi] : [],
             grace,
             unpitched,
+            sounds,
             staff,
             voice,
             lyrics,

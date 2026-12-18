@@ -2,6 +2,7 @@
 import {
   HarmonicDetector,
   despike,
+  analyzeRhythm,
   analyzeTake,
   hzToMidi,
   perfTimeAt,
@@ -31,6 +32,8 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
   const sr = req.sampleRate;
   const det = new HarmonicDetector({ sampleRate: sr, minHz: req.minHz, maxHz: req.maxHz });
   const chunk = 8192;
+  // A frame's level is that of its last hop, not of its centre: rhythm parts time the hits by it.
+  const levelLag = req.rhythm ? (det.windowSeconds - det.hopSeconds) / 2 : 0;
   const raw: { c: number; f0: number | null; conf: number; db: number; clipped: boolean }[] = [];
   for (let i = 0; i < req.pcm.length; i += chunk) {
     const frames = det.process(req.pcm.subarray(i, Math.min(req.pcm.length, i + chunk)));
@@ -44,7 +47,7 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
         }
       }
       raw.push({
-        c: req.firstFrame / sr + f.t,
+        c: req.firstFrame / sr + f.t + levelLag,
         f0: f.f0Hz,
         conf: f.confidence,
         db: f.rmsDb,
@@ -84,7 +87,7 @@ export function analyze(req: AnalyzeRequest): SegmentAnalysis[] {
     const rate = segmentRate(seg);
     const real = (p: number) => from + (p - from) / rate;
     const perf = (x: number) => from + (x - from) * rate;
-    const raw0 = analyzeTake({
+    const raw0 = (req.rhythm ? analyzeRhythm : analyzeTake)({
       frames: rate === 1 ? frames : frames.map((f) => ({ ...f, t: real(f.t) })),
       notes:
         rate === 1

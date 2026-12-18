@@ -28,6 +28,11 @@ Website: <https://yoda-jm.github.io/poppitch/>
 - **Report.** For each note: attack (from below, from above, direct, and by how much), time to
   settle, intonation while held, early or late entries, missed notes, octave errors, and "can't
   tell" when the signal does not support a conclusion. Replay a passage, slower if you like.
+- **Vocal and body percussion.** A beatbox or body-percussion part is practised for its
+  rhythm: its notes sit on lanes named after the sounds of the drum set (kick, snare, hi-hat…),
+  and the report judges the timing of each hit.
+- **Admin.** The names singers pick from, and per song which parts are sung, their names, and
+  how the versions of one song are grouped in the list. Interface in English and French.
 - **Private by design.** All audio processing happens in the browser: no voice is sent anywhere
   unless the singer chooses to send a take to the organiser (a write-only drop box).
 - **Set up once per device.** A guided calibration measures the latency of the headset and

@@ -80,6 +80,11 @@ export interface HighwayState {
   countIn: { beatPulse: number } | null;
   /** Keys lit on the keyboard besides the notes sounding (the first note given before a take). */
   keysOn?: readonly number[];
+  /**
+   * A rhythm part: its lanes (staff positions) named after their sounds, drawn instead of the
+   * keyboard; no voice trace.
+   */
+  rhythmLanes?: readonly { midi: number; label: string }[];
 }
 
 interface Palette {
@@ -573,7 +578,44 @@ export class Highway {
     const sung =
       last && !Number.isNaN(tipMidi) && s.now - last.t < 0.15 ? Math.round(tipMidi) : null;
     const sungDev = sung !== null && last ? this.deviation(last.t, tipMidi, s.notes) : null;
-    this.drawKeyboard(yOf, plotTop, plotBottom, sh, sounding, sung, sungDev, s.toleranceCents);
+    if (s.rhythmLanes) this.drawLanes(s.rhythmLanes, yOf, plotTop, plotBottom, sh, sounding);
+    else this.drawKeyboard(yOf, plotTop, plotBottom, sh, sounding, sung, sungDev, s.toleranceCents);
+  }
+
+  /** Rhythm parts: one named row per lane on the left, lit while one of its notes sounds. */
+  private drawLanes(
+    lanes: readonly { midi: number; label: string }[],
+    yOf: (m: number) => number,
+    yTop: number,
+    yBottom: number,
+    sh: number,
+    sounding: ReadonlySet<number>,
+  ): void {
+    const ctx = this.ctx;
+    const p = this.palette;
+    const KW = KEYBOARD_WIDTH;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, yTop, KW + 2, yBottom - yTop);
+    ctx.clip();
+    ctx.fillStyle = p.keyBlack;
+    ctx.fillRect(0, yTop, KW, yBottom - yTop);
+    ctx.font = `${sh > 11 ? 10 : 8}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const l of lanes) {
+      const y0 = yOf(l.midi + 0.5);
+      const y1 = yOf(l.midi - 0.5);
+      ctx.fillStyle = sounding.has(l.midi) ? p.target : p.keyWhite;
+      ctx.fillRect(0, y0 + 0.5, KW, y1 - y0 - 1);
+      ctx.fillStyle = p.keyLabel;
+      let text = l.label || "•";
+      while (text.length > 1 && ctx.measureText(text).width > KW - 4) text = text.slice(0, -1);
+      ctx.fillText(text, KW / 2, (y0 + y1) / 2);
+    }
+    ctx.fillStyle = p.lineStrong;
+    ctx.fillRect(KW, yTop, 1, yBottom - yTop);
+    ctx.restore();
   }
 
   private drawKeyboard(

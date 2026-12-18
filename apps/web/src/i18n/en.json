@@ -388,7 +388,7 @@
   "welcome.title": "Welcome to {app}",
   "songs.versions": "{n} versions",
   "admin.songs.title": "Songs",
-  "admin.songs.help": "A group puts the versions of one song together in the list (by default, the title before \" - \" or \"(\"). Names and hidden parts apply at once; an added part appears after the next import. Percussion parts cannot be sung.",
+  "admin.songs.help": "A group puts the versions of one song together in the list (by default, the title before \" - \" or \"(\"). Names and hidden parts apply at once; an added part appears after the next import. An added percussion part is practised for its rhythm.",
   "admin.songs.pick": "Pick a song",
   "admin.songs.group": "Group",
   "admin.songs.alone": "On its own (no group)",
@@ -399,5 +399,12 @@
   "admin.songs.sungOf": "{name} sung",
   "admin.songs.nextImport": "at the next import",
   "admin.songs.save": "Save",
-  "admin.songs.saved": "Saved."
+  "admin.songs.saved": "Saved.",
+  "report.rhythmOkShare": "hits in time",
+  "report.rhythmSpread": "steadiness (ms)",
+  "report.rhythmCounts": "✓ {ok} in time · ◦ {note} slightly off · ! {toWork} to work on · ? {uncertain} uncertain · ∅ {missed} missed",
+  "report.rhythmRelative": "Microphone not calibrated: timing is judged against your own average offset (a steady lead or lag does not count).",
+  "practice.notCalibratedRhythm": "Timing not calibrated: placement is judged against your own average offset.",
+  "report.rhythmPhraseOk": "{pct} % in time",
+  "report.rhythmPrioritiesHelp": "The passages of this take least in time. “Work on” loops them, slowed down first, then a little faster on each pass up to normal speed."
 }

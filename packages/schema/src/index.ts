@@ -48,6 +48,12 @@ export const PartSchema = z.object({
   range: z.object({ minMidi: midi, maxMidi: midi }).nullable(),
   hasLyrics: z.boolean(),
   hasDivisi: z.boolean(),
+  /**
+   * A rhythm part (vocal or body percussion): practice checks the timing of each hit, not the
+   * pitch. Its notes sit on lanes (the staff position, as a MIDI number), named after the sounds
+   * of the score's drum set. Absent for sung parts.
+   */
+  rhythm: z.object({ lanes: z.array(z.object({ midi, label: z.string() })) }).optional(),
   audio: z
     .object({
       part: AudioFileSchema,
@@ -188,7 +194,15 @@ export const IndexEntrySchema = z.object({
   id: z.string(),
   title: z.string(),
   durationSeconds: seconds,
-  parts: z.array(z.object({ id: z.string(), label: z.string(), singable: z.boolean() })),
+  parts: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      singable: z.boolean(),
+      /** A rhythm part (vocal or body percussion). */
+      rhythm: z.boolean().optional(),
+    }),
+  ),
   contentHash: z.string(),
   downloadBytes: z.number().int().nonnegative(),
 });

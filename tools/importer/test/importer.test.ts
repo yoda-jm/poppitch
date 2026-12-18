@@ -183,7 +183,7 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
     expect((report.divisi as Record<string, string>).bass).toBe("1–3");
   });
 
-  it("naming: duplicates numbered, piano voice with lyrics singable, piano and percussion not", async (ctx) => {
+  it("naming: duplicates numbered, piano voice with lyrics singable, piano not, body percussion as rhythm", async (ctx) => {
     if (!hasMscore) ctx.skip();
     const r = await imp("naming", true);
     const { m } = await load(r.id);
@@ -192,8 +192,11 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
       ["Soprano 2", true],
       ["Voix", true],
       ["Piano", false],
-      ["Body percussion", false],
+      ["Body percussion", true],
     ]);
+    const body = m.parts.find((p) => p.id === "body-percussion")!;
+    expect(body.rhythm?.lanes.map((l) => l.midi)).toEqual([72]);
+    expect(m.parts.filter((p) => p.rhythm).length).toBe(1);
     expect(m.parts.map((p) => p.id)).toEqual([
       "soprano-1",
       "soprano-2",
@@ -203,7 +206,7 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
     ]);
   });
 
-  it("admin settings: a part made singable or not in the app; percussion stays out", async (ctx) => {
+  it("admin settings: a part made singable or not in the app", async (ctx) => {
     if (!hasMscore) ctx.skip();
     // With audio: the index test below needs packages with MIDI files.
     const r = await importScore(cfg(), join(FIX, "naming.musicxml"), {
@@ -214,7 +217,7 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
           parts: {
             piano: { singable: true },
             voix: { singable: false },
-            "body-percussion": { singable: true },
+            "body-percussion": { singable: false },
           },
         },
       },

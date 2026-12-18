@@ -388,7 +388,7 @@
   "welcome.title": "Bienvenue dans {app}",
   "songs.versions": "{n} versions",
   "admin.songs.title": "Morceaux",
-  "admin.songs.help": "Le groupe réunit les versions d’un même morceau dans la liste (par défaut, le titre avant « - » ou « ( »). Les noms et les voix masquées s’appliquent tout de suite ; une voix ajoutée apparaît après le prochain import. Les percussions ne se chantent pas.",
+  "admin.songs.help": "Le groupe réunit les versions d’un même morceau dans la liste (par défaut, le titre avant « - » ou « ( »). Les noms et les voix masquées s’appliquent tout de suite ; une voix ajoutée apparaît après le prochain import. Une percussion ajoutée se travaille en rythme.",
   "admin.songs.pick": "Choisir un morceau",
   "admin.songs.group": "Groupe",
   "admin.songs.alone": "Seul (pas de groupe)",
@@ -399,5 +399,12 @@
   "admin.songs.sungOf": "{name} à chanter",
   "admin.songs.nextImport": "au prochain import",
   "admin.songs.save": "Enregistrer",
-  "admin.songs.saved": "Enregistré."
+  "admin.songs.saved": "Enregistré.",
+  "report.rhythmOkShare": "frappes en place",
+  "report.rhythmSpread": "régularité (ms)",
+  "report.rhythmCounts": "✓ {ok} en place · ◦ {note} un peu décalées · ! {toWork} à travailler · ? {uncertain} incertaines · ∅ {missed} manquées",
+  "report.rhythmRelative": "Micro non calibré : le placement est jugé par rapport à ton décalage moyen (une avance ou un retard constant ne compte pas).",
+  "practice.notCalibratedRhythm": "Timing non calibré : le placement est jugé par rapport à ton décalage moyen.",
+  "report.rhythmPhraseOk": "{pct} % en place",
+  "report.rhythmPrioritiesHelp": "Les passages les moins en place de cette prise. « Travailler » les met en boucle, d’abord ralentis, puis un peu plus vite à chaque tour jusqu’à la vitesse normale."
 }

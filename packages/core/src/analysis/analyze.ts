@@ -128,6 +128,11 @@ export interface TakeSummary {
    * sung on a neighbouring note count as off. Absent in takes analysed before 2026-11-11.
    */
   bands?: { inTune: number; acceptable: number; toFix: number; off: number };
+  /**
+   * A rhythm part: only the timing of the hits was judged; without calibration, against the
+   * take's own median offset.
+   */
+  rhythm?: boolean;
 }
 
 export interface TakeReport {

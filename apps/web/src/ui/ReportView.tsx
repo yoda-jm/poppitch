@@ -88,6 +88,7 @@ export function ReportView({
   const byId = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   const resById = useMemo(() => new Map(report.notes.map((r) => [r.noteId, r])), [report]);
   const s = report.summary;
+  const rhythm = !!s.rhythm;
   const selected = selectedNoteId ? resById.get(selectedNoteId) : undefined;
   const selectedNote = selectedNoteId ? byId.get(selectedNoteId) : undefined;
   const weak = useMemo(() => weakPassages(report, notes), [report, notes]);
@@ -114,8 +115,16 @@ export function ReportView({
           <div className="stats">
             <div className="stat">
               <span className="stat-value">{num(s.okShare * 100)}%</span>
-              <span className="stat-label">{t("report.okShare")}</span>
+              <span className="stat-label">
+                {t(rhythm ? "report.rhythmOkShare" : "report.okShare")}
+              </span>
             </div>
+            {rhythm && s.onsetSpreadMs !== null && (
+              <div className="stat">
+                <span className="stat-value">{`±${approx(s.onsetSpreadMs, 5)}`}</span>
+                <span className="stat-label">{t("report.rhythmSpread")}</span>
+              </div>
+            )}
             {s.medianAbsSustainCents !== null && (
               <div className="stat">
                 <span className="stat-value">{approx(s.medianAbsSustainCents, 1)}</span>
@@ -159,7 +168,7 @@ export function ReportView({
           </>
         )}
         <p className="counts">
-          {t("report.counts", {
+          {t(rhythm ? "report.rhythmCounts" : "report.counts", {
             ok: s.ok,
             note: s.note,
             toWork: s.toWork,
@@ -167,7 +176,11 @@ export function ReportView({
             missed: s.missed,
           })}
         </p>
-        {!s.calibrated && <p className="muted">{t("report.timingNotCalibrated")}</p>}
+        {!s.calibrated && (
+          <p className="muted">
+            {t(rhythm ? "report.rhythmRelative" : "report.timingNotCalibrated")}
+          </p>
+        )}
         {s.calibrated && s.entryMedianMs !== null && Math.abs(s.entryMedianMs) >= 40 && (
           <p>
             {t(s.entryMedianMs < 0 ? "report.entriesEarly" : "report.entriesLate", {
@@ -212,7 +225,9 @@ export function ReportView({
       {onWork && weak.length > 0 && (
         <section className="card priorities" aria-labelledby="prio-title">
           <h2 id="prio-title">{t("report.priorities")}</h2>
-          <p className="small muted">{t("report.prioritiesHelp")}</p>
+          <p className="small muted">
+            {t(rhythm ? "report.rhythmPrioritiesHelp" : "report.prioritiesHelp")}
+          </p>
           <ol className="plain">
             {weak.map((w) => {
               const ph = report.phrases.find((p) => p.id === w.phraseId)!;
@@ -229,7 +244,9 @@ export function ReportView({
                     </span>{" "}
                     <span className="phrase-lyric">{phraseLyric(ph.noteIds) || "—"}</span>{" "}
                     <span className="small">
-                      {t("report.phraseOk", { pct: num(w.okShare * 100) })}
+                      {t(rhythm ? "report.rhythmPhraseOk" : "report.phraseOk", {
+                        pct: num(w.okShare * 100),
+                      })}
                     </span>
                   </span>
                   <button
@@ -253,7 +270,7 @@ export function ReportView({
             <span className={`badge st-${selected.status}`}>{statusLabel(selected.status)}</span>
           </h3>
           <ul>
-            {noteSentences(selected, s.calibrated).map((x, i) => (
+            {noteSentences(selected, s.calibrated || rhythm).map((x, i) => (
               <li key={i}>{x}</li>
             ))}
           </ul>
@@ -315,7 +332,9 @@ export function ReportView({
                   <span className="phrase-lyric">{lyric || "—"}</span>
                   {p.okShare !== null && (
                     <span className="small">
-                      {t("report.phraseOk", { pct: num(p.okShare * 100) })}
+                      {t(rhythm ? "report.rhythmPhraseOk" : "report.phraseOk", {
+                        pct: num(p.okShare * 100),
+                      })}
                     </span>
                   )}
                   {p.timingTrendMsPerS !== null && Math.abs(p.timingTrendMsPerS) > 30 && (

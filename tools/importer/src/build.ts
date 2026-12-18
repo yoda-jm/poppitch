@@ -20,6 +20,8 @@ export interface PartDecision {
   label: string;
   id: string;
   singable: boolean;
+  /** Vocal or body percussion practised for its rhythm. */
+  rhythm: boolean;
   reason: string;
   midiTracks: number[];
 }
@@ -100,9 +102,16 @@ function compressRanges(nums: string[]): string {
   return out.join(", ");
 }
 
+/** Percussion made by voices or bodies (practised for its rhythm), from the part's name. */
+const VOCAL_PERCUSSION =
+  /\b(vp|vocal|voice|voix|vocale|beat ?box\w*|body|corporelle?s?|mouth|bouche|clap\w*)\b/i;
+
 function classify(p: XmlPart): { singable: boolean; reason: string } {
   const hasPitched = p.measures.some((m) => m.events.some((e) => e.pitches.length && !e.unpitched));
   if (p.hasUnpitched || p.midiChannel === 10 || p.instrumentSound.startsWith("drum")) {
+    const hits = p.measures.some((m) => m.events.some((e) => e.unpitched && e.pitches.length));
+    if (hits && VOCAL_PERCUSSION.test(p.name))
+      return { singable: true, reason: "vocal percussion" };
     return { singable: false, reason: "percussion" };
   }
   if (!hasPitched) return { singable: false, reason: "no pitched notes" };
@@ -116,6 +125,27 @@ function classify(p: XmlPart): { singable: boolean; reason: string } {
     singable: false,
     reason: `instrument (${p.instrumentSound || "unknown"}) without lyrics`,
   };
+}
+
+/** The lanes of a rhythm part: each staff position used, named after its sounds. */
+function lanesOf(events: readonly XmlEvent[]): { midi: number; label: string }[] {
+  const names = new Map<number, Map<string, number>>();
+  for (const e of events)
+    e.pitches.forEach((p, i) => {
+      const m = names.get(p) ?? new Map<string, number>();
+      const n = e.sounds[i] ?? e.sounds[0] ?? "";
+      if (n) m.set(n, (m.get(n) ?? 0) + 1);
+      names.set(p, m);
+    });
+  return [...names.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([midi, m]) => ({
+      midi,
+      label: [...m.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map((x) => x[0])
+        .join(" / "),
+    }));
 }
 
 export function build(
@@ -252,16 +282,21 @@ export function build(
     let id = slugify(label);
     while (usedIds.has(id)) id = `${id}-${order}`;
     usedIds.add(id);
-    // An admin can make any pitched part singable (or not); percussion stays out.
-    const pitched = c.reason !== "percussion" && c.reason !== "no pitched notes";
-    const admin = pitched ? adminParts?.[id]?.singable : undefined;
-    const singable = ov?.singable ?? admin ?? c.singable;
+    // An admin can make any part with notes singable (or not); percussion becomes a rhythm part.
+    const percussion = c.reason === "percussion" || c.reason === "vocal percussion";
+    const hasNotes =
+      c.reason !== "no pitched notes" &&
+      (!percussion ||
+        p.measures.some((m) => m.events.some((e) => e.unpitched && e.pitches.length)));
+    const admin = hasNotes ? adminParts?.[id]?.singable : undefined;
+    const singable = (ov?.singable ?? admin ?? c.singable) && hasNotes;
     decisions.push({
       order,
       sourceName: p.name,
       label,
       id,
       singable,
+      rhythm: singable && percussion,
       reason:
         ov?.singable !== undefined ? "override" : admin !== undefined ? "admin setting" : c.reason,
       midiTracks: tracks,
@@ -369,7 +404,7 @@ export function build(
             graces++;
             return false;
           }
-          return e.pitches.length > 0 && !e.unpitched;
+          return e.pitches.length > 0 && e.unpitched === d.rhythm;
         })
         .sort((a, b) => a.onsetQ - b.onsetQ || a.staff - b.staff || a.voice.localeCompare(b.voice));
       // Merge simultaneous events of different voices on the same staff into one note (divisi in voices).
@@ -381,7 +416,11 @@ export function build(
           Math.abs(last.onsetQ - e.onsetQ) < 1e-6 &&
           Math.abs(last.durQ - e.durQ) < 1e-6
         ) {
-          last.pitches = [...new Set([...last.pitches, ...e.pitches])];
+          e.pitches.forEach((p, i) => {
+            if (last.pitches.includes(p)) return;
+            last.pitches.push(p);
+            if (e.unpitched) last.sounds.push(e.sounds[i] ?? "");
+          });
           last.tieStart = [...last.tieStart, ...e.tieStart];
           last.tieStop = [...last.tieStop, ...e.tieStop];
           if (!last.lyrics.length) last.lyrics = e.lyrics;
@@ -390,6 +429,7 @@ export function build(
         merged.push({
           ...e,
           pitches: [...e.pitches],
+          sounds: [...e.sounds],
           tieStart: [...e.tieStart],
           tieStop: [...e.tieStop],
         });
@@ -438,7 +478,8 @@ export function build(
       for (const p of it.pitches) {
         let best = -1;
         for (let j = lo; j < mnotes.length && mnotes[j]!.tick <= it.tick + tol; j++) {
-          if (used[j] || mnotes[j]!.pitch !== p) continue;
+          // A drum set's MIDI keys differ from the staff positions: match on time only.
+          if (used[j] || (!d.rhythm && mnotes[j]!.pitch !== p)) continue;
           if (
             best < 0 ||
             Math.abs(mnotes[j]!.tick - it.tick) < Math.abs(mnotes[best]!.tick - it.tick)
@@ -564,6 +605,7 @@ export function build(
       range: all.length ? { minMidi: Math.min(...all), maxMidi: Math.max(...all) } : null,
       hasLyrics: notes.some((n) => n.lyric !== null),
       hasDivisi: divisiMeasures.length > 0,
+      ...(d.rhythm ? { rhythm: { lanes: lanesOf(items.map((x) => x.ev)) } } : {}),
     });
   }
   if (verseWarnings.size) {

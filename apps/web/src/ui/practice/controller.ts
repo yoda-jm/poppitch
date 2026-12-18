@@ -11,6 +11,7 @@ import {
   rangeForPart,
   thresholdsFor,
   centreAtEnd,
+  RHYTHM,
   type Segment,
   type Strictness,
 } from "@poppitch/core";
@@ -129,6 +130,8 @@ export class PracticeController {
   live: TracePoint[] = [];
   lit = new Map<string, number>();
   private litFrames = new Map<string, number>();
+  /** Rhythm parts: time of the last hit heard live. */
+  private lastHit = -Infinity;
   private listeners = new Set<() => void>();
   private snap: Snapshot;
   private replaySource: AudioBufferSourceNode | null = null;
@@ -349,7 +352,8 @@ export class PracticeController {
       if (last && t > last.t)
         this.hopGuess = this.hopGuess * 0.95 + Math.min(0.02, t - last.t) * 0.05;
       this.live.push({ t, midi, conf: f.conf, db: f.db });
-      if (this.player.playing && voiced && f.conf >= 0.5) {
+      if (this.player.playing && this.isRhythm) this.liveHit(t, f.db);
+      if (this.player.playing && voiced && f.conf >= 0.5 && !this.isRhythm) {
         const n = this.noteAt(t);
         // Judge the perceived pitch (vibrato averaged out), as the report does.
         const centre = centreAtEnd(this.live, CENTRE_WINDOW_S * this.player.rate);
@@ -374,6 +378,30 @@ export class PracticeController {
       while (i < this.live.length && this.live[i]!.t < cut) i++;
       this.live = this.live.slice(i);
     }
+  }
+
+  private get isRhythm(): boolean {
+    return !!this.song.manifest.parts.find((p) => p.id === this.song.partId)?.rhythm;
+  }
+
+  /** Rhythm parts: a sharp rise of the level lights the note it falls on. */
+  private liveHit(t: number, db: number): void {
+    const floor = this.profile?.input?.noiseFloorDb ?? -60;
+    if (db < floor + RHYTHM.aboveFloorDb || t - this.lastHit < RHYTHM.refractoryS) return;
+    let min = Infinity;
+    for (let i = this.live.length - 2; i >= 0 && this.live[i]!.t >= t - RHYTHM.riseWindowS; i--)
+      min = Math.min(min, this.live[i]!.db);
+    if (!(db - min >= RHYTHM.riseDb)) return;
+    this.lastHit = t;
+    const st = getSettings();
+    const win = thresholdsFor(st.strictness, st.pitchToleranceCents).onsetClearMs / 1000;
+    let best: Note | null = null;
+    for (const n of this.notes) {
+      if (n.startSeconds > t + win) break;
+      if (Math.abs(n.startSeconds - t) <= win && !this.lit.has(n.id))
+        if (!best || Math.abs(n.startSeconds - t) < Math.abs(best.startSeconds - t)) best = n;
+    }
+    if (best) this.lit.set(best.id, 1);
   }
 
   noteAt(t: number): Note | null {
@@ -608,6 +636,7 @@ export class PracticeController {
       noiseFloorDb: this.profile?.input?.noiseFloorDb ?? null,
       minHz: range.minHz,
       maxHz: range.maxHz,
+      rhythm: !!part?.rhythm,
     };
     this.analysisWorker ??= this.createAnalysisWorker();
     this.set({ analyzing: 0 });

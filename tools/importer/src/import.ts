@@ -360,7 +360,12 @@ export async function rebuildIndex(cfg: ImporterConfig): Promise<Index> {
       id: m.id,
       title: m.title,
       durationSeconds: m.durationSeconds,
-      parts: m.parts.map((p) => ({ id: p.id, label: p.label, singable: p.singable })),
+      parts: m.parts.map((p) => ({
+        id: p.id,
+        label: p.label,
+        singable: p.singable,
+        ...(p.rhythm ? { rhythm: true } : {}),
+      })),
       contentHash: m.contentHash,
       downloadBytes: tlBytes + audioBytes,
     });

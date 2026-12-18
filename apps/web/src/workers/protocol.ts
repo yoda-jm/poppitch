@@ -39,6 +39,8 @@ export interface AnalyzeRequest {
   noiseFloorDb: number | null;
   minHz: number;
   maxHz: number;
+  /** A rhythm part: only the timing of the hits is judged. */
+  rhythm?: boolean;
 }
 
 /** Compact trace for drawing and storage: performance time, fractional MIDI (NaN = unvoiced), confidence. */

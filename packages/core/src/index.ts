@@ -13,3 +13,4 @@ export * from "./analysis/thresholds";
 export * from "./analysis/analyze";
 export * from "./calibration/roundtrip";
 export * from "./calibration/clicksync";
+export * from "./analysis/rhythm";

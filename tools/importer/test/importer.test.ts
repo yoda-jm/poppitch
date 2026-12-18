@@ -90,7 +90,7 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
   it("repeat-volta: unrolled order and verse 2 on the second pass", async (ctx) => {
     if (!hasMscore) ctx.skip();
     const r = await imp("repeat-volta");
-    const { m, t } = await load(r.id);
+    const { m, t, report } = await load(r.id);
     expect(m.measures.map((x) => x.index)).toEqual([0, 1, 2, 3, 0, 1, 4, 5]);
     expect(m.measures.map((x) => x.pass)).toEqual([1, 1, 1, 1, 2, 2, 1, 1]);
     const lyrics = t.parts.melody!.notes.map((n) => n.lyric?.text);
@@ -105,6 +105,9 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
       "b",
       "second",
       "end",
+    ]);
+    expect((report.warnings as string[]).filter((w) => w.includes("never sung"))).toEqual([
+      "Lyric verses never sung (more verses than repeat passes) in measures 6",
     ]);
   });
 

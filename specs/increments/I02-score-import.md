@@ -46,7 +46,8 @@ Audio rendering (I03). Real score display. In-browser import.
 
    Timing always comes from MIDI. Anything unmatched goes to the report.
 7. **Lyrics per pass**: verse `pass` if present, else verse 1; report
-   measures that have more verses than passes.
+   measures where a note has several verses and the repeats never reach one
+   (a lone verse-2 line, or a blank line, is not a lost verse).
 8. **Parts**:
    - **Singable:** pitched and (has lyrics, or has a voice instrument).
    - **Not singable:** percussion (unpitched staff, drum channel) and

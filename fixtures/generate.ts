@@ -276,14 +276,15 @@ fixtures["basic-satb"] = score("Basic SATB", [
   },
 ]);
 
-// 2. repeat-volta: |: m1 m2 [1. m3 :| [2. m4 | m5, two verses.
+// 2. repeat-volta: |: m1 m2 [1. m3 :| [2. m4 | m5, two verses. m4 has only a verse-2
+// line (sung on its single pass); m5 has two verses and one pass (a lost verse).
 const rv = (pitch: string): M[] => [
   { tempo: 100, repeatStart: true, notes: [h(pitch, ["one", "three"]), h(pitch, ["two", "four"])] },
   { notes: [w(pitch, ["a", "b"])] },
   { ending: { number: "1", type: "start" }, notes: [w(pitch, ["first"])] },
   { ending: { number: "1", type: "stop" }, repeatEnd: true, notes: [w(pitch, ["again"])] },
-  { ending: { number: "2", type: "start" }, notes: [w(pitch, ["second"])] },
-  { ending: { number: "2", type: "discontinue" }, notes: [w(pitch, ["end"])] },
+  { ending: { number: "2", type: "start" }, notes: [w(pitch, ["", "second"])] },
+  { ending: { number: "2", type: "discontinue" }, notes: [w(pitch, ["end", "lost"])] },
 ];
 fixtures["repeat-volta"] = score("Repeat Volta", [
   { ...voice("Melody", "soprano"), measures: rv("G4") },

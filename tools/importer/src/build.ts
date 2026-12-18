@@ -453,14 +453,17 @@ export function build(
       const pass = passOf[it.occ]!;
       let lyric: Lyric | null = null;
       if (it.ev.lyrics.length) {
+        // Blank lines (a stray "\n" on another verse) are ignored, so a note with
+        // only verse 2 written still sings it on its single pass.
+        const written = it.ev.lyrics.filter((x) => x.text.trim() !== "");
+        const lyrics = written.length ? written : it.ev.lyrics;
         const l =
-          it.ev.lyrics.find((x) => x.number === pass) ??
-          it.ev.lyrics.find((x) => x.number === 1) ??
-          it.ev.lyrics[0]!;
+          lyrics.find((x) => x.number === pass) ?? lyrics.find((x) => x.number === 1) ?? lyrics[0]!;
         lyric = { text: l.text, syllabic: l.syllabic, verse: l.number, melisma: l.extend };
-        const maxVerse = Math.max(...it.ev.lyrics.map((x) => x.number));
+        // A verse is lost only when the note has several and the repeats never reach one.
         const passes = passCount.get(order[it.occ]!) ?? 1;
-        if (maxVerse > passes) verseWarnings.add(mm.number);
+        if (written.length > 1 && written.some((x) => x.number > passes))
+          verseWarnings.add(mm.number);
       }
       const k = perOccIndex.get(it.occ) ?? 0;
       perOccIndex.set(it.occ, k + 1);
@@ -559,7 +562,7 @@ export function build(
   }
   if (verseWarnings.size) {
     warnings.push(
-      `More lyric verses than passes in measures ${compressRanges([...verseWarnings])}`,
+      `Lyric verses never sung (more verses than repeat passes) in measures ${compressRanges([...verseWarnings])}`,
     );
   }
   if (!decisions.some((d) => d.singable)) errors.push("No singable part found");

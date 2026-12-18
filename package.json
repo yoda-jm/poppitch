@@ -2,7 +2,7 @@
   "name": "poppitch",
   "private": true,
   "version": "0.1.0",
-  "license": "GPL-2.0-or-later",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -22,6 +22,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "import": "tsx tools/importer/src/cli.ts",
+    "upload": "tsx tools/importer/src/upload.ts",
     "publish:server": "tsx tools/importer/src/publish.ts",
     "deploy:vibe": "tsx tools/importer/src/deploy-vibe.ts",
     "dev:cert": "sh scripts/dev-cert.sh",

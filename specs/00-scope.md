@@ -69,7 +69,7 @@ Decisions taken on 2026-11-11 unless noted otherwise.
 | D9 | **UI in French first**, every string externalized (ready for English). Documentation and code in English. | French-speaking audience; English for the project itself. |
 | D10 | **"PopPitch" is a working name**, configurable (name, title, colours, icon) without touching code or data formats. | The name is not final. |
 | D12 | **Practice view is a horizontal scrolling note highway** inspired by karaoke games (Performous), with tasteful animation (05). Pitch detection favours a harmonic-grouping method that finds the true fundamental (I05-S1). | Requested on 2026-11-11: engaging to use, reliable root detection. |
-| D13 | **Licence: GPL-2.0-or-later.** Code may be ported from Performous (GPLv2+) with attribution. | Decided by the owner on 2026-11-11; allows reusing a proven pitch analyzer. |
+| D13 | **Licence: AGPL-3.0-or-later** (GPL-2.0-or-later until 2026-12-18). Code may be ported from Performous (GPLv2+) with attribution; ported files keep their GPL-2.0-or-later notice. | Decided by the owner on 2026-11-11; allows reusing a proven pitch analyzer. AGPL from the public release, like the sibling recording app, because PopPitch is a network service. |
 | D14 | **Audio/visual sync is calibrated too** (I07): what is drawn on screen must line up with what is heard. | Live feedback (D12) is only useful if the highway matches the sound. |
 | D11 | **First validation song: Ref A** (SATB, 4 parts, ~3 min, 83 bpm, 4/4, no repeats, bass divisi). Ref B (repeat + volta) and Ref C (D.S. al coda) validate unrolling. Files named in `.env`. | A simple real case first, then structure. |
 

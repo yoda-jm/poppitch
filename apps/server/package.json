@@ -2,7 +2,7 @@
   "name": "@poppitch/server",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-2.0-or-later",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "PopPitch server: the app, the song packages and the take drop box behind the choir's login (group password, then pick your name). No dependencies (Node >= 24, type stripping).",
   "scripts": {

@@ -31,5 +31,7 @@
   "Mot de passe incorrect": "Wrong password",
   "Lien expiré ou déjà utilisé : demandes-en un autre": "Link expired or already used: ask for another one",
   "Un lien vient de partir à cette adresse : regarde tes e-mails (ou réessaie dans une minute)": "A link was just sent to this address: check your e-mail (or try again in a minute)",
-  "Erreur serveur": "Server error"
+  "Erreur serveur": "Server error",
+  "Réglages invalides": "Invalid settings",
+  "Chanson inconnue": "Unknown song"
 }

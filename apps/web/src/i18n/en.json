@@ -385,5 +385,19 @@
   "welcome.micTitle": "Microphone.",
   "welcome.privacyBody": "Everything is analysed on your device. Nothing is sent, and you can delete everything at any time.",
   "welcome.privacyTitle": "Privacy.",
-  "welcome.title": "Welcome to {app}"
+  "welcome.title": "Welcome to {app}",
+  "songs.versions": "{n} versions",
+  "admin.songs.title": "Songs",
+  "admin.songs.help": "A group puts the versions of one song together in the list (by default, the title before \" - \" or \"(\"). Names and hidden parts apply at once; an added part appears after the next import. Percussion parts cannot be sung.",
+  "admin.songs.pick": "Pick a song",
+  "admin.songs.group": "Group",
+  "admin.songs.alone": "On its own (no group)",
+  "admin.songs.part": "Part in the score",
+  "admin.songs.label": "Shown name",
+  "admin.songs.labelOf": "Shown name of {name}",
+  "admin.songs.sung": "Sung",
+  "admin.songs.sungOf": "{name} sung",
+  "admin.songs.nextImport": "at the next import",
+  "admin.songs.save": "Save",
+  "admin.songs.saved": "Saved."
 }

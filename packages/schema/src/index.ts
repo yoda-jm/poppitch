@@ -218,6 +218,54 @@ export const OverridesSchema = z.object({
 });
 export type Overrides = z.infer<typeof OverridesSchema>;
 
+/**
+ * What an admin set for a song in the app (stored by the server, keyed by song id): its group
+ * in the song list and, per part id, a label and whether it is sung. Labels and hidden parts
+ * show at once; a part made singable needs its practice audio, so it appears after the next
+ * import (the importer reads these settings from the server).
+ */
+export const SongSettingsSchema = z.object({
+  /** Group name in the list; "" = on its own; absent = automatic (see groupKey). */
+  group: z.string().max(80).optional(),
+  parts: z
+    .record(
+      z.string(),
+      z.object({ label: z.string().max(60).optional(), singable: z.boolean().optional() }),
+    )
+    .optional(),
+});
+export type SongSettings = z.infer<typeof SongSettingsSchema>;
+export const SongSettingsMapSchema = z.record(z.string(), SongSettingsSchema);
+export type SongSettingsMap = z.infer<typeof SongSettingsMapSchema>;
+
+/**
+ * The automatic group of a title: what comes before " - ", "(" or a dash glued to a capital
+ * ("Golden-QTeam"), so the versions of one song sit together.
+ */
+export function autoGroup(title: string): string {
+  return (title.split(/\s+-\s+|\s*\(|-(?=\p{Lu})/u)[0] ?? title).trim() || title;
+}
+
+/** The group a song is listed under, or "" when it stands on its own. */
+export function groupOf(title: string, s: SongSettings | undefined): string {
+  return s?.group !== undefined ? s.group.trim() : autoGroup(title);
+}
+
+/** A part as the app shows it once the admin settings are applied. */
+export function applyPartSettings<P extends { id: string; label: string; singable: boolean }>(
+  p: P,
+  s: SongSettings | undefined,
+): P {
+  const o = s?.parts?.[p.id];
+  if (!o) return p;
+  return {
+    ...p,
+    label: o.label?.trim() || p.label,
+    // Only an imported part can be sung: "true" waits for the next import.
+    singable: o.singable === false ? false : p.singable,
+  };
+}
+
 /** Throws a readable error when a package does not match the schema. */
 export function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, what: string): T {
   const r = schema.safeParse(data);

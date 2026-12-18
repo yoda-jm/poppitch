@@ -1,11 +1,34 @@
 #!/usr/bin/env node
-/** npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset] */
+/**
+ * npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset]
+ *                   [--no-settings]
+ * With POPPITCH_URL and POPPITCH_API_TOKEN set, the parts the admins made singable (or not) in
+ * the app are read from the server first (--no-settings to skip).
+ */
 import { existsSync } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { config, env } from "./env";
 import { importScore, rebuildIndex, type ImportResult } from "./import";
 import { isMusicXml, pickScores } from "./select";
+import type { SongSettingsMap } from "@poppitch/schema";
+
+/** The admins' song settings, from the server the packages go to (if it is configured). */
+async function serverSettings(): Promise<SongSettingsMap | undefined> {
+  const url = env("POPPITCH_URL", "").replace(/\/+$/, "");
+  const token = env("POPPITCH_API_TOKEN", "");
+  if (!url || !token) return undefined;
+  try {
+    const r = await fetch(`${url}/api/packages`, { headers: { authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const s = ((await r.json()) as { settings?: SongSettingsMap }).settings ?? {};
+    console.log(`song settings from ${url}: ${Object.keys(s).length} songs`);
+    return s;
+  } catch (e) {
+    console.warn(`song settings not read from ${url}: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  }
+}
 
 async function head(path: string): Promise<string> {
   const f = await open(path);
@@ -48,7 +71,7 @@ async function main(): Promise<number> {
   }
   if (!files.length) {
     console.error(
-      "Usage: npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset]",
+      "Usage: npm run import -- <file...> | --all | --ref A [--no-audio] [--keep-audio] [--allow-offset] [--no-settings]",
     );
     return 2;
   }
@@ -56,6 +79,7 @@ async function main(): Promise<number> {
     audio: !flags.has("--no-audio"),
     allowOffset: flags.has("--allow-offset"),
     keepAudio: flags.has("--keep-audio"),
+    settings: flags.has("--no-settings") ? undefined : await serverSettings(),
   };
   const results: (ImportResult | { file: string; error: string })[] = [];
   for (const f of files) {

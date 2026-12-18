@@ -124,6 +124,8 @@ export function build(
   mpos: { measureCount: number; events: MposEvent[] },
   fileBase: string,
   overrides: Overrides | null,
+  /** What the admins chose in the app, by part id (song settings on the server). */
+  adminParts?: Record<string, { singable?: boolean }>,
 ): BuildResult {
   const warnings: string[] = [];
   const errors: string[] = [];
@@ -247,17 +249,21 @@ export function build(
     }
     const ov = overrides?.parts?.[String(order)];
     if (ov?.label) label = ov.label;
-    const singable = ov?.singable ?? c.singable;
     let id = slugify(label);
     while (usedIds.has(id)) id = `${id}-${order}`;
     usedIds.add(id);
+    // An admin can make any pitched part singable (or not); percussion stays out.
+    const pitched = c.reason !== "percussion" && c.reason !== "no pitched notes";
+    const admin = pitched ? adminParts?.[id]?.singable : undefined;
+    const singable = ov?.singable ?? admin ?? c.singable;
     decisions.push({
       order,
       sourceName: p.name,
       label,
       id,
       singable,
-      reason: ov?.singable !== undefined ? "override" : c.reason,
+      reason:
+        ov?.singable !== undefined ? "override" : admin !== undefined ? "admin setting" : c.reason,
       midiTracks: tracks,
     });
   });

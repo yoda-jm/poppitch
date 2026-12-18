@@ -385,5 +385,19 @@
   "welcome.micTitle": "Micro.",
   "welcome.privacyBody": "Tout est analysé sur ton appareil. Rien n’est envoyé, et tu peux tout effacer à tout moment.",
   "welcome.privacyTitle": "Confidentialité.",
-  "welcome.title": "Bienvenue dans {app}"
+  "welcome.title": "Bienvenue dans {app}",
+  "songs.versions": "{n} versions",
+  "admin.songs.title": "Morceaux",
+  "admin.songs.help": "Le groupe réunit les versions d’un même morceau dans la liste (par défaut, le titre avant « - » ou « ( »). Les noms et les voix masquées s’appliquent tout de suite ; une voix ajoutée apparaît après le prochain import. Les percussions ne se chantent pas.",
+  "admin.songs.pick": "Choisir un morceau",
+  "admin.songs.group": "Groupe",
+  "admin.songs.alone": "Seul (pas de groupe)",
+  "admin.songs.part": "Partie de la partition",
+  "admin.songs.label": "Nom affiché",
+  "admin.songs.labelOf": "Nom affiché de {name}",
+  "admin.songs.sung": "À chanter",
+  "admin.songs.sungOf": "{name} à chanter",
+  "admin.songs.nextImport": "au prochain import",
+  "admin.songs.save": "Enregistrer",
+  "admin.songs.saved": "Enregistré."
 }

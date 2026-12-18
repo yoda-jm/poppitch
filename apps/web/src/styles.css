@@ -1839,3 +1839,39 @@ details.card[open] summary {
     display: none;
   }
 }
+
+/* Songs: the versions of one song under their group */
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.version-name {
+  margin: 0 0 0.35rem;
+  font-weight: 700;
+}
+
+/* Admin: song settings */
+.song-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+.parts-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.parts-table th,
+.parts-table td {
+  text-align: left;
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.parts-table input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 8rem;
+}
+.song-settings > .btn {
+  align-self: flex-start;
+}

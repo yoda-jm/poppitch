@@ -61,6 +61,21 @@ A full import with slow renders takes one to two minutes per song. Each package 
 `import-report.json` (never sent to the server): which parts are singable and why, warnings,
 divisi, notes that could not be matched. A package with errors is not listed in `index.json`.
 
+### Song settings in the app
+
+An admin can do most of this from the **Admin** screen, under **Songs**, without touching a
+file:
+
+- **Group**: the versions of one song are listed together. By default the group is the title
+  before " - " or "(" ("Golden - 6 voices" and "Golden-QTeam" go under "Golden"). Type another
+  name, or tick "On its own".
+- **Shown name** of each part, and whether it is **sung**. A new name, or a part taken out,
+  shows at once. A part made singable needs its practice audio: it appears after the next
+  import. When `POPPITCH_URL` and `POPPITCH_API_TOKEN` are set, the importer reads these
+  settings from the server first (`--no-settings` to skip). Percussion parts cannot be sung.
+
+The settings live on the server (`<auth>/songs.json`), keyed by song and part id.
+
 ### Overrides
 
 To rename a part, make an instrument singable (or the reverse), or change the title or the

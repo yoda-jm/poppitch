@@ -1,3 +1,4 @@
+import type { SongSettings, SongSettingsMap } from "@poppitch/schema";
 /**
  * The choir's login (same model as PopRecord): the group password opens a session, then the
  * singer picks their name; admins manage the names. The server keeps the session in a cookie.
@@ -115,4 +116,8 @@ export const session = {
   patchSinger: (id: string, patch: Partial<Omit<Singer, "id">>) =>
     call<{ singer: Singer }>("PATCH", `/api/singers/${encodeURIComponent(id)}`, patch),
   deleteSinger: (id: string) => call("DELETE", `/api/singers/${encodeURIComponent(id)}`),
+  songSettings: () =>
+    call<{ settings: SongSettingsMap }>("GET", "/api/songs/settings").then((r) => r.settings),
+  putSongSettings: (id: string, s: SongSettings) =>
+    call<{ settings: SongSettings }>("PUT", `/api/songs/${encodeURIComponent(id)}/settings`, s),
 };

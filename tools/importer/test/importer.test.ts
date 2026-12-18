@@ -203,6 +203,35 @@ describe("importer on synthetic fixtures (I02-A1)", () => {
     ]);
   });
 
+  it("admin settings: a part made singable or not in the app; percussion stays out", async (ctx) => {
+    if (!hasMscore) ctx.skip();
+    // With audio: the index test below needs packages with MIDI files.
+    const r = await importScore(cfg(), join(FIX, "naming.musicxml"), {
+      audio: true,
+      allowOffset: false,
+      settings: {
+        naming: {
+          parts: {
+            piano: { singable: true },
+            voix: { singable: false },
+            "body-percussion": { singable: true },
+          },
+        },
+      },
+    });
+    const { m, t } = await load(r.id);
+    expect(m.parts.map((p) => [p.id, p.singable])).toEqual([
+      ["soprano-1", true],
+      ["soprano-2", true],
+      ["voix", false],
+      ["piano", true],
+      ["body-percussion", false],
+    ]);
+    expect(t.parts.piano!.notes.length).toBeGreaterThan(0);
+    expect(m.parts.find((p) => p.id === "piano")!.audio).not.toBeNull();
+    expect(m.parts.find((p) => p.id === "voix")!.audio).toBeNull();
+  });
+
   it("gliss: glissando flags on both notes", async (ctx) => {
     if (!hasMscore) ctx.skip();
     const r = await imp("gliss");

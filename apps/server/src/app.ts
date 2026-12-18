@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { dirname, join, normalize, relative, sep } from "node:path";
 import { Auth, type Session } from "./auth.ts";
 import { Singers, type Singer } from "./singers.ts";
+import { cleanSetting, SongSettings } from "./songs.ts";
 import { fail, HttpError, json, readJson, receiveFile, sendFile } from "./http.ts";
 
 export interface Options {
@@ -76,6 +77,7 @@ function under(base: string, rel: string): string | null {
 export class PopPitchServer {
   readonly auth: Auth;
   readonly singers: Singers;
+  readonly songs: SongSettings;
   private readonly o: Options;
   private routes: { method: string; re: RegExp; need: Need; h: Handler }[] = [];
 
@@ -83,6 +85,7 @@ export class PopPitchServer {
     this.o = o;
     this.auth = new Auth(o.authDir, o.configFile);
     this.singers = new Singers(o.authDir);
+    this.songs = new SongSettings(o.authDir);
     const r = (method: string, path: string, need: Need, h: Handler) =>
       this.routes.push({
         method,
@@ -175,6 +178,16 @@ export class PopPitchServer {
       this.singers.remove(id!);
       json(res, 200, { ok: true });
     });
+
+    // ---- song settings (groups, part labels, sung or not) ----
+    r("GET", "/api/songs/settings", "singer", (_req, res) => {
+      json(res, 200, { settings: this.songs.all() });
+    });
+    r("PUT", "/api/songs/:id/settings", "admin", async (req, res, _ctx, [id]) => {
+      const s = cleanSetting(await readJson<unknown>(req));
+      this.songs.set(id!, s);
+      json(res, 200, { settings: s ?? {} });
+    });
   }
 
   private ctx(req: IncomingMessage): Ctx {
@@ -266,7 +279,8 @@ export class PopPitchServer {
 
   /**
    * The publishing API (npm run upload), API token only:
-   *   GET    /api/packages              every file with its size and sha256 (to send only changes)
+   *   GET    /api/packages              every file with its size and sha256 (to send only changes),
+   *                                      and the admins' song settings (for the importer)
    *   PUT    /api/packages/<song>/<file> writes a file (index.json last, once the songs are there)
    *   DELETE /api/packages/<path>        removes a song's folder or a stale file
    */
@@ -290,7 +304,8 @@ export class PopPitchServer {
         }
       };
       await walk(base);
-      return json(res, 200, { files });
+      // The importer applies the parts an admin made singable.
+      return json(res, 200, { files, settings: this.songs.all() });
     }
     const m = PACKAGE_PATH.exec(path);
     const file = m ? under(base, m[1]!) : null;

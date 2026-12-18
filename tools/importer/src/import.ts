@@ -13,6 +13,7 @@ import {
   type Index,
   type Manifest,
   type Overrides,
+  type SongSettingsMap,
   type Timeline,
 } from "@poppitch/schema";
 import { build, cleanFileTitle, slugify, type BuildReport } from "./build";
@@ -40,6 +41,8 @@ export interface ImportOptions {
    * from the same source file with the same parts (re-import after timeline-only changes).
    */
   keepAudio?: boolean;
+  /** The admins' song settings from the server (parts they made singable or not). */
+  settings?: SongSettingsMap;
 }
 
 /** Audio of the existing package, if it can be reused for this import (see keepAudio). */
@@ -126,7 +129,9 @@ export async function importScore(
     const mpos = parseMpos(ex.mpos);
     let overrides = await loadOverrides(cfg, [slugify(cleanFileTitle(fileBase))]);
     if (!overrides && xml.title) overrides = await loadOverrides(cfg, [slugify(xml.title)]);
-    const b = build(xml, midi, mpos, fileBase, overrides);
+    let b = build(xml, midi, mpos, fileBase, overrides);
+    const adminParts = opts.settings?.[b.id]?.parts;
+    if (adminParts) b = build(xml, midi, mpos, fileBase, overrides, adminParts);
     const unrolledJump = new Set(b.report.measureOrder).size < b.report.measureOrder.length;
     const sourceText = /\.(musicxml|xml)$/i.test(fileBase)
       ? new TextDecoder().decode(sourceBytes)

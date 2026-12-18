@@ -193,6 +193,49 @@ describe("publishing API (npm run upload)", () => {
   });
 });
 
+describe("song settings (groups, part labels, sung or not)", () => {
+  it("the admin sets them, singers read them, the importer gets them with the API token", async () => {
+    const admin = client();
+    await admin("/api/login", { method: "POST" }, { password: "admin-pw" });
+    const body = {
+      group: "  Golden ",
+      parts: { solo: { label: " Solo  1 ", singable: true }, koto: { singable: false }, x: {} },
+      junk: 1,
+    };
+    const put = await admin("/api/songs/golden-qteam/settings", { method: "PUT" }, body);
+    expect(put.status).toBe(200);
+    const want = {
+      group: "Golden",
+      parts: { solo: { label: "Solo 1", singable: true }, koto: { singable: false } },
+    };
+    expect(await put.json()).toEqual({ settings: want });
+    expect((await admin("/api/songs/x/settings", { method: "PUT" }, { parts: [] })).status).toBe(
+      400,
+    );
+
+    const singer = client();
+    await singer("/api/login", { method: "POST" }, { password: "chorale-1234" });
+    expect((await singer("/api/songs/settings")).status).toBe(409);
+    await singer("/api/me/singer", { method: "POST" }, { id: alice().id });
+    expect(await (await singer("/api/songs/settings")).json()).toEqual({
+      settings: { "golden-qteam": want },
+    });
+    expect((await singer("/api/songs/golden-qteam/settings", { method: "PUT" }, {})).status).toBe(
+      403,
+    );
+
+    const list = await fetch(`${base}/api/packages`, {
+      headers: { authorization: "Bearer api-token-1" },
+    });
+    expect(((await list.json()) as { settings: unknown }).settings).toEqual({
+      "golden-qteam": want,
+    });
+    // Empty settings remove the entry.
+    await admin("/api/songs/golden-qteam/settings", { method: "PUT" }, {});
+    expect(app.songs.all()).toEqual({});
+  });
+});
+
 describe("login: group password, then pick a name", () => {
   it("the app is public, the songs are not", async () => {
     const c = client();

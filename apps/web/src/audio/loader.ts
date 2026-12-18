@@ -1,5 +1,6 @@
-import { authFetch } from "../app/session";
+import { authFetch, session } from "../app/session";
 import {
+  applyPartSettings,
   IndexSchema,
   ManifestSchema,
   TimelineSchema,
@@ -8,19 +9,38 @@ import {
   type Index,
   type Manifest,
   type PartTimeline,
+  type SongSettingsMap,
 } from "@poppitch/schema";
 import { firstOnsetSeconds } from "@poppitch/core";
 import { ARRANGEMENTS_BASE } from "../app/config";
 import { canRenderMidi, renderPartAt } from "./synth";
 import { getAudioContext } from "./context";
 
+let settings: Promise<SongSettingsMap> | null = null;
+
+/** The admins' song settings (groups, part labels, hidden parts); `fresh` to read them again. */
+export function songSettings(fresh = false): Promise<SongSettingsMap> {
+  if (!settings || fresh) settings = session.songSettings().catch(() => ({}));
+  return settings;
+}
+
+/** The catalogue, with the admins' part labels and hidden parts applied. */
 export async function fetchIndex(): Promise<Index> {
   const r = await authFetch(`${ARRANGEMENTS_BASE}/index.json`, { cache: "no-cache" });
   if (!r.ok) throw new Error(`index.json: HTTP ${r.status}`);
-  return parseOrThrow(IndexSchema, await r.json(), "index.json");
+  const index = parseOrThrow(IndexSchema, await r.json(), "index.json");
+  const s = await songSettings();
+  return {
+    ...index,
+    songs: index.songs.map((x) => ({
+      ...x,
+      parts: x.parts.map((p) => applyPartSettings(p, s[x.id])),
+    })),
+  };
 }
 
-export async function fetchManifest(songId: string, hash?: string): Promise<Manifest> {
+/** A song's manifest; `raw` leaves out the admins' settings (the admin screen edits them). */
+export async function fetchManifest(songId: string, hash?: string, raw = false): Promise<Manifest> {
   const r = await authFetch(
     `${ARRANGEMENTS_BASE}/${songId}/manifest.json${hash ? `?v=${encodeURIComponent(hash)}` : ""}`,
     {
@@ -28,7 +48,9 @@ export async function fetchManifest(songId: string, hash?: string): Promise<Mani
     },
   );
   if (!r.ok) throw new Error(`manifest: HTTP ${r.status}`);
-  return parseOrThrow(ManifestSchema, await r.json(), "manifest.json");
+  const m = parseOrThrow(ManifestSchema, await r.json(), "manifest.json");
+  const s = raw ? undefined : (await songSettings())[songId];
+  return s ? { ...m, parts: m.parts.map((p) => applyPartSettings(p, s)) } : m;
 }
 
 export async function fetchPartTimeline(m: Manifest, partId: string): Promise<PartTimeline> {

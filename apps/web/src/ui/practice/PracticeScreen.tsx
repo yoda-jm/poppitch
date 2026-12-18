@@ -589,7 +589,7 @@ function PracticeView({ song, ctrl }: { song: LoadedSong; ctrl: PracticeControll
             className="icon-btn"
             onClick={goStart}
             aria-label={t("practice.toStart")}
-            title={t("practice.toStart") + " (Début)"}
+            title={`${t("practice.toStart")} (${t("practice.toStartKey")})`}
           >
             <Icon name="toStart" />
           </button>

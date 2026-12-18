@@ -3,6 +3,7 @@
  * singer picks their name; admins manage the names. The server keeps the session in a cookie.
  */
 import { useSyncExternalStore } from "react";
+import { tServer } from "../i18n/i18n";
 
 export interface Singer {
   id: string;
@@ -56,7 +57,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = (await r.json().catch(() => ({}))) as { error?: string };
-  if (!r.ok) throw new ApiError(r.status, data.error ?? `HTTP ${r.status}`);
+  if (!r.ok) throw new ApiError(r.status, tServer(data.error ?? `HTTP ${r.status}`));
   return data as T;
 }
 

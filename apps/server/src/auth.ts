@@ -380,18 +380,32 @@ export class Auth {
     const base = (s.publicUrl ?? `http://${req.headers.host ?? "localhost"}`).replace(/\/$/, "");
     const link = `${base}/#/admin-link/${token}`;
     const app = s.mail!.fromName || "PopPitch";
+    // In the language of the app that asked (cookie set by the app), French otherwise.
+    const en = cookies(req).poppitch_lang === "en";
+    const txt = en
+      ? {
+          subject: `${app}: your admin link`,
+          open: `To open the admin access of ${app}, open this link in the browser where you want to be admin:`,
+          button: "Become admin on this device",
+          once: `It works only once and for ${LINK_MINUTES} minutes. You then stay admin on this device, as with the password.`,
+          ignore: "If you did not ask for anything, ignore this message.",
+        }
+      : {
+          subject: `${app} : ton lien admin`,
+          open: `Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :`,
+          button: "Devenir admin sur cet appareil",
+          once: `Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.`,
+          ignore: "Si tu n'as rien demandé, ignore ce message.",
+        };
     try {
       await sendMail(s.mail!, {
         to: email,
-        subject: `${app} : ton lien admin`,
-        text:
-          `Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :\n\n${link}\n\n` +
-          `Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.\n` +
-          `Si tu n'as rien demandé, ignore ce message.\n`,
+        subject: txt.subject,
+        text: `${txt.open}\n\n${link}\n\n${txt.once}\n${txt.ignore}\n`,
         html:
-          `<p>Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :</p>` +
-          `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#e0457b;color:#fff;border-radius:8px;text-decoration:none">Devenir admin sur cet appareil</a></p>` +
-          `<p style="color:#666;font-size:13px">Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.<br>Si tu n'as rien demandé, ignore ce message.</p>`,
+          `<p>${txt.open}</p>` +
+          `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#e0457b;color:#fff;border-radius:8px;text-decoration:none">${txt.button}</a></p>` +
+          `<p style="color:#666;font-size:13px">${txt.once}<br>${txt.ignore}</p>`,
       });
     } catch (e) {
       this.saveLinks(this.links().filter((l) => l.h !== rec.h));

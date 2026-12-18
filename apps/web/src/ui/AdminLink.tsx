@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getBranding } from "../app/config";
 import { session } from "../app/session";
 import { t } from "../i18n/i18n";
+import { LangSwitch } from "./LangSwitch";
 
 /** Whether the server can send admin links by e-mail (asked once per page load). */
 let options: Promise<boolean> | null = null;
@@ -92,6 +93,7 @@ export function AdminLinkRedeem({ token, onDone }: { token: string; onDone: () =
   }, [token, onDone]);
   return (
     <div className="screen center login">
+      <LangSwitch className="corner" />
       <div className="brand big">{getBranding().appName}</div>
       {err ? (
         <div className="card form">

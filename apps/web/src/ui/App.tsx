@@ -4,6 +4,7 @@ import { getBranding } from "../app/config";
 import { href, navigate, useRoute, type Route } from "../app/router";
 import { getSettings } from "../app/settings";
 import { t } from "../i18n/i18n";
+import { LangSwitch } from "./LangSwitch";
 import { AdminLinkRedeem, adminLinkToken } from "./AdminLink";
 import { CalibrationWizard } from "./calibration/CalibrationWizard";
 import { DiagnosticsScreen } from "./DiagnosticsScreen";
@@ -104,6 +105,7 @@ function Shell({ admin, name }: { admin: boolean; name: string | null }) {
           >
             {`${name ?? "?"} ▾`}
           </button>
+          <LangSwitch />
         </header>
       )}
       <main>{screen(route)}</main>

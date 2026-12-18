@@ -20,6 +20,8 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5174",
     permissions: ["microphone"],
+    // The tests read the French interface (the app follows the browser language otherwise).
+    locale: "fr-FR",
     storageState: join(import.meta.dirname, "e2e/.signed-in.json"),
     trace: "retain-on-failure",
   },
@@ -27,7 +29,7 @@ export default defineConfig({
     {
       name: "in-tune",
       testMatch:
-        /app\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts|replay\.spec\.ts|send\.spec\.ts|navigation\.spec\.ts|login\.spec\.ts/,
+        /app\.spec\.ts|lang\.spec\.ts|intune\.spec\.ts|slow\.spec\.ts|replay\.spec\.ts|send\.spec\.ts|navigation\.spec\.ts|login\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         channel: "chrome",

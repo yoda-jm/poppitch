@@ -1764,3 +1764,78 @@ details.card summary {
 details.card[open] summary {
   margin-bottom: 8px;
 }
+
+/* Language drop-down (flag + short name), in the top bar and on the login screens */
+.lang {
+  position: relative;
+  flex: 0 0 auto;
+}
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: none;
+  background: #fff;
+}
+.lang-switch:hover,
+.lang-switch[aria-expanded="true"] {
+  background: var(--yellow);
+}
+.flag {
+  width: 21px;
+  height: 14px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  outline: 1.5px solid var(--ink);
+  outline-offset: -0.5px;
+}
+.lang-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  min-width: 170px;
+  padding: 0.3rem;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xs);
+}
+.lang-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.lang-item:hover,
+.lang-item:focus-visible {
+  background: var(--yellow);
+}
+.lang-check {
+  width: 1em;
+}
+.lang.corner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+@media (max-width: 899px) {
+  .app-head .lang {
+    margin-left: auto;
+  }
+}
+@media (max-width: 599px) {
+  /* Phones: only the flag, so the name keeps its room. */
+  .lang-short {
+    display: none;
+  }
+}

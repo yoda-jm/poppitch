@@ -17,6 +17,7 @@
     "build": "npm run typecheck && npm run build -w @poppitch/web",
     "typecheck": "tsc -p apps/server && tsc -p packages/schema && tsc -p packages/core && tsc -p tools/importer && tsc -p apps/web",
     "lint": "eslint . && prettier --check .",
+    "i18n:check": "tsx scripts/i18n-check.ts",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",

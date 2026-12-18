@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getBranding } from "../app/config";
 import { session, type Me, type Singer } from "../app/session";
 import { t } from "../i18n/i18n";
+import { LangSwitch } from "./LangSwitch";
 import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
 /** Group password (the admin password works too, and opens the session as admin). */
@@ -13,6 +14,7 @@ export function LoginScreen() {
   const magic = useMagicLink();
   return (
     <div className="screen center login">
+      <LangSwitch className="corner" />
       <div className="brand big">{getBranding().appName}</div>
       <p className="muted">{t("login.tagline")}</p>
       <form
@@ -73,6 +75,7 @@ export function NamePickerScreen({ me }: { me: Me }) {
   const magic = useMagicLink();
   return (
     <div className="screen center login">
+      <LangSwitch className="corner" />
       <h1>{t("login.who")}</h1>
       <form
         className="card form"

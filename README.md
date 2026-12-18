@@ -12,8 +12,8 @@ Website: <https://yoda-jm.github.io/poppitch/>
 
 ![Practice: the notes scroll on a piano-roll highway, the voice is drawn live over them](docs/images/practice.png)
 
-> The interface is in French for now (the strings are in one file, `apps/web/src/i18n/fr.json`,
-> ready for other languages); code, API and documentation are in English.
+> The interface is in English and French (the browser's language by default, a drop-down with a
+> flag to switch); code, API and documentation are in English.
 
 ## What it does
 

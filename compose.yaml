@@ -1,0 +1,30 @@
+# docker compose up -d   ->  http://localhost:8080
+# Settings come from .env (copy .env.example). On a first start without passwords, the group
+# password, the admin password and the API token are generated and printed once:
+#   docker compose logs poppitch
+# The microphone needs HTTPS (except on localhost): put a reverse proxy with a certificate in
+# front (see docs/self-hosting.md).
+services:
+  poppitch:
+    image: ghcr.io/yoda-jm/poppitch:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${POPPITCH_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # The names, admin links and the takes singers send.
+      - poppitch-data:/app/data
+      # The song packages: e.g. "./songs:/app/songs" to fill it from this machine instead of
+      # `npm run upload` (the folder must be writable by uid 1000).
+      - poppitch-songs:/app/songs
+      # config.json (hashed passwords, API token, e-mail settings): e.g. "./config:/app/config".
+      # It may be mounted read-only (":ro") once written: settings from .env then apply in memory.
+      - poppitch-config:/app/config
+
+volumes:
+  poppitch-data:
+  poppitch-songs:
+  poppitch-config:

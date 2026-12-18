@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+**/dist
+out
+tracks
+certs
+e2e
+test-results
+playwright-report
+.env
+.env.*
+!.env.example
+.git
+*.mscz
+*.mp3
+*.wav

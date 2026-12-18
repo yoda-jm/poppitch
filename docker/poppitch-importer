@@ -1,0 +1,28 @@
+#!/bin/sh
+# poppitch-importer import <file…> | --all   make song packages from the scores in /scores
+# poppitch-importer upload [--prune]          send /packages to POPPITCH_URL with POPPITCH_API_TOKEN
+# poppitch-importer sync [<file…>] [--prune]  import (the files given, else --all), then upload
+set -e
+cmd=${1:-help}
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  import) exec node /app/cli.js "$@" ;;
+  upload) exec node /app/upload.js "$@" ;;
+  sync)
+    # Flags go to upload, file names (spaces allowed) to import.
+    flags=""
+    n=$#
+    while [ "$n" -gt 0 ]; do
+      a=$1
+      shift
+      case "$a" in --*) flags="$flags $a" ;; *) set -- "$@" "$a" ;; esac
+      n=$((n - 1))
+    done
+    if [ $# -gt 0 ]; then node /app/cli.js "$@"; else node /app/cli.js --all; fi
+    # shellcheck disable=SC2086
+    exec node /app/upload.js $flags ;;
+  *)
+    sed -n '2,4s/^# //p' "$0"
+    echo "Scores are read from /scores, packages are written to /packages (mount both)."
+    [ "$cmd" = help ] ;;
+esac

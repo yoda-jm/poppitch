@@ -102,9 +102,13 @@ function compressRanges(nums: string[]): string {
   return out.join(", ");
 }
 
-/** Percussion made by voices or bodies (practised for its rhythm), from the part's name. */
+/**
+ * Percussion made by voices or bodies (practised for its rhythm), from the part's name. In a
+ * choir score a part called "Percussion" is sung or clapped too; drum kits ("Drumset",
+ * "Batterie") stay accompaniment unless an admin makes them a rhythm part.
+ */
 const VOCAL_PERCUSSION =
-  /\b(vp|vocal|voice|voix|vocale|beat ?box\w*|body|corporelle?s?|mouth|bouche|clap\w*)\b/i;
+  /\b(vp|vocal|voice|voix|vocale|beat ?box\w*|body|corpo\w*|percu\w*|mouth|bouche|clap\w*|claquements?|mains|hands?|snaps?|stomps?)\b/i;
 
 function classify(p: XmlPart): { singable: boolean; reason: string } {
   const hasPitched = p.measures.some((m) => m.events.some((e) => e.pitches.length && !e.unpitched));

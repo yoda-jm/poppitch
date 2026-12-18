@@ -108,8 +108,15 @@ function noteXml(n: N, chordMember = false, pitchOverride?: string): string {
   if (!chordMember && n.lyric) {
     const verses = Array.isArray(n.lyric) ? n.lyric : [n.lyric];
     verses.forEach((t, i) => {
-      if (t)
-        parts.push(`<lyric number="${i + 1}"><syllabic>single</syllabic><text>${t}</text></lyric>`);
+      if (!t) return;
+      // "Frè-" begins a word, "-ti-" continues it, "-re" ends it.
+      const b = t.length > 1 && t.endsWith("-");
+      const a = t.length > 1 && t.startsWith("-");
+      const syl = a ? (b ? "middle" : "end") : b ? "begin" : "single";
+      const text = t.slice(a ? 1 : 0, b ? -1 : undefined);
+      parts.push(
+        `<lyric number="${i + 1}"><syllabic>${syl}</syllabic><text>${text}</text></lyric>`,
+      );
     });
   }
   parts.push("</note>");
@@ -448,6 +455,42 @@ const drone = (pitch: string, lyric: string): M[] =>
 fixtures["e2e-drone"] = score("E2E Drone", [
   { ...voice("Alto", "alto"), measures: drone("A3", "a") },
   { ...voice("Bass", "bass", "F"), measures: drone("A2", "o") },
+]);
+
+// 12. demo-frere-jacques: the traditional round for three voices (public domain), the demo song of
+// the README. Each voice sings the tune twice, entering two bars after the previous one.
+const e = (p: string, lyric?: N["lyric"]): N => ({ p, d: DIV / 2, lyric });
+const tune = (o: number): M[] => {
+  const n = (x: string) => x.replace(/\d/, (d) => String(Number(d) + o));
+  const line1: M = {
+    notes: [q(n("F4"), "Frè-"), q(n("G4"), "-re"), q(n("A4"), "Jac-"), q(n("F4"), "-ques")],
+  };
+  const line2: M = { notes: [q(n("A4"), "Dor-"), q(n("Bb4"), "-mez"), h(n("C5"), "vous")] };
+  const line3: M = {
+    notes: [
+      e(n("C5"), "Son-"),
+      e(n("D5"), "-nez"),
+      e(n("C5"), "les"),
+      e(n("Bb4"), "ma-"),
+      q(n("A4"), "-ti-"),
+      q(n("F4"), "-nes"),
+    ],
+  };
+  const line4: M = { notes: [q(n("F4"), "ding"), q(n("C4"), "ding"), h(n("F4"), "dong")] };
+  const once = [line1, line1, line2, line2, line3, line3, line4, line4];
+  return [...once, ...once];
+};
+const rest = (bars: number): M[] => Array.from({ length: bars }, () => ({ notes: [w("r")] }));
+const round = (o: number, before: number): M[] => {
+  const ms = [...rest(before), ...tune(o), ...rest(4 - before)];
+  ms[0] = { ...ms[0]!, tempo: 100, key: -1, ...(before === 0 ? { dynamic: "mf" } : {}) };
+  ms[before] = { ...ms[before]!, ...(before ? { dynamic: "mf" } : {}) };
+  return ms;
+};
+fixtures["demo-frere-jacques"] = score("Frère Jacques (round)", [
+  { ...voice("Soprano", "soprano"), measures: round(0, 0) },
+  { ...voice("Alto", "alto"), measures: round(0, 2) },
+  { ...voice("Men", "baritone", "F"), measures: round(-1, 4) },
 ]);
 
 const here = dirname(fileURLToPath(import.meta.url));

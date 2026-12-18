@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PopPitch: check your choir part, note by note</title>
+    <meta
+      name="description"
+      content="A free, self-hosted web app for choir singers: sing your part with the others in your headphones and see how every note was attacked, held and placed in time. Songs come straight from MuseScore."
+    />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --ink: #16161d;
+        --paper: #fffdf7;
+        --pink: #ff3d9a;
+        --yellow: #ffd21e;
+        --red: #ff1616;
+        --muted: #5a5a6c;
+        --shadow: 4px 4px 0 var(--ink);
+        --title: "Arial Black", "Arial Narrow Bold", Impact, system-ui, sans-serif;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        color: var(--ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background-color: var(--paper);
+        background-image: radial-gradient(rgba(255, 61, 154, 0.14) 1.6px, transparent 1.7px);
+        background-size: 20px 20px;
+        line-height: 1.55;
+      }
+      main {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 0 20px 64px;
+      }
+      header.top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 18px 20px;
+      }
+      .brand {
+        font-family: var(--title);
+        font-size: 24px;
+        color: var(--red);
+        -webkit-text-stroke: 1px var(--ink);
+        text-shadow: 2px 2px 0 var(--ink);
+        letter-spacing: 0.5px;
+        text-decoration: none;
+      }
+      nav a {
+        color: var(--ink);
+        font-weight: 700;
+        margin-left: 18px;
+        text-decoration: none;
+      }
+      nav a:hover {
+        color: #d10a72;
+      }
+      .hero {
+        text-align: center;
+        padding: 40px 0 28px;
+      }
+      h1 {
+        font-family: var(--title);
+        font-size: clamp(32px, 6vw, 58px);
+        line-height: 1.08;
+        margin: 0 0 16px;
+        text-transform: uppercase;
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--pink);
+      }
+      .lead {
+        font-size: 20px;
+        max-width: 680px;
+        margin: 0 auto 26px;
+        color: var(--muted);
+      }
+      .btn {
+        display: inline-block;
+        padding: 12px 22px;
+        margin: 6px;
+        border: 3px solid var(--ink);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        font-weight: 800;
+        color: var(--ink);
+        background: #fff;
+        text-decoration: none;
+      }
+      .btn.accent {
+        background: var(--pink);
+        color: #fff;
+      }
+      .btn:hover {
+        transform: translate(1px, 1px);
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+      .card {
+        background: #fff;
+        border: 3px solid var(--ink);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+      }
+      .shot {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 13px;
+      }
+      .note {
+        text-align: center;
+        color: var(--muted);
+        font-size: 14px;
+        margin: 10px 0 0;
+      }
+      h2 {
+        font-family: var(--title);
+        text-transform: uppercase;
+        font-size: 26px;
+        margin: 56px 0 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 18px;
+      }
+      .grid .card {
+        padding: 18px 20px;
+      }
+      .grid h3 {
+        margin: 0 0 6px;
+        font-size: 18px;
+      }
+      .grid p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 22px;
+        align-items: start;
+      }
+      pre {
+        background: var(--ink);
+        color: #f5f5f7;
+        padding: 16px 18px;
+        border-radius: 14px;
+        overflow-x: auto;
+        font-size: 14px;
+        line-height: 1.5;
+        margin: 0;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      ol.steps {
+        padding-left: 22px;
+      }
+      ol.steps li {
+        margin-bottom: 8px;
+      }
+      footer {
+        text-align: center;
+        color: var(--muted);
+        font-size: 14px;
+        padding: 30px 20px 50px;
+      }
+      footer a,
+      main a:not(.btn) {
+        color: #d10a72;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./">PopPitch</a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/yoda-jm/poppitch">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <h1>Check your choir part, <em>note by note</em></h1>
+        <p class="lead">
+          A free, self-hosted web app for vocal groups. Pick a song and your part, sing with the
+          other parts in your headphones, and see how every note was attacked, held and placed in
+          time. Songs come straight from MuseScore.
+        </p>
+        <a class="btn accent" href="#install">Install it</a>
+        <a class="btn" href="https://github.com/yoda-jm/poppitch">Source on GitHub</a>
+      </section>
+
+      <div class="card">
+        <img
+          class="shot"
+          src="images/practice.png"
+          alt="Practice: the notes of the part scroll on a highway with a piano keyboard, and the voice is drawn live over them."
+        />
+      </div>
+      <p class="note">
+        Practice: your part scrolls on a highway, your voice is drawn live over it,
+        latency-compensated. The interface is in French for now.
+      </p>
+
+      <h2 id="features">How it works</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>🎼 Straight from MuseScore</h3>
+          <p>
+            The arranger keeps writing in MuseScore. The importer unrolls repeats and codas, reads
+            lyrics, tempo and dynamics, and renders every part, and every part minus one, on piano.
+          </p>
+        </div>
+        <div class="card">
+          <h3>🎧 Listen, then check</h3>
+          <p>
+            Hear your part to refresh it, then mute it and sing with the others. Whole song or a few
+            bars, count-in, starting note, loop, any speed from 50 to 100 %.
+          </p>
+        </div>
+        <div class="card">
+          <h3>🎯 What each note did</h3>
+          <p>
+            Attack from below or above and by how much, time to settle, intonation while held, early
+            or late entries, missed notes, octave errors.
+          </p>
+        </div>
+        <div class="card">
+          <h3>🤔 Honest about doubt</h3>
+          <p>
+            Every measurement comes with its confidence. When the signal does not support a
+            conclusion, the report says "can't tell" rather than guess. No scores, no points.
+          </p>
+        </div>
+        <div class="card">
+          <h3>🔒 Your voice stays home</h3>
+          <p>
+            All the audio analysis runs in the browser. Nothing leaves the device unless the singer
+            sends a take to the organiser.
+          </p>
+        </div>
+        <div class="card">
+          <h3>📱 Phone or computer</h3>
+          <p>
+            A wired headset and a browser. A guided calibration measures the latency of the headset
+            and microphone once per device.
+          </p>
+        </div>
+      </div>
+
+      <h2>The report</h2>
+      <div class="card">
+        <img
+          class="shot"
+          src="images/report.png"
+          alt="The report after a take: each note with its attack, settling time and intonation."
+          loading="lazy"
+        />
+      </div>
+
+      <h2 id="install">Install</h2>
+      <div class="two">
+        <div>
+          <pre><code>git clone https://github.com/yoda-jm/poppitch.git
+cd poppitch
+docker compose up -d --build
+docker compose logs poppitch   # passwords + token, shown once</code></pre>
+          <p>Then send your scores (the importer image bundles MuseScore):</p>
+          <pre><code>docker run --rm \
+  -v "$PWD/scores:/scores:ro" \
+  -v "$PWD/packages:/packages" \
+  -e POPPITCH_URL=https://your.domain \
+  -e POPPITCH_API_TOKEN=&lt;token&gt; \
+  ghcr.io/yoda-jm/poppitch-importer sync</code></pre>
+        </div>
+        <div>
+          <ol class="steps">
+            <li>A small server with Docker and a domain name.</li>
+            <li>
+              HTTPS in front of it (browsers only open the microphone on secure pages): one line of
+              <a href="https://caddyserver.com/">Caddy</a> is enough.
+            </li>
+            <li>Add your singers' names on the admin page.</li>
+            <li>
+              Send your MuseScore files with the importer; it sends only what changed:
+              <a href="https://github.com/yoda-jm/poppitch/blob/main/docs/adding-songs.md"
+                >adding songs</a
+              >.
+            </li>
+            <li>Share the address and the group password with your singers.</li>
+          </ol>
+          <p>
+            Full guide:
+            <a href="https://github.com/yoda-jm/poppitch/blob/main/docs/self-hosting.md"
+              >self-hosting</a
+            >.
+          </p>
+        </div>
+      </div>
+
+      <h2>Made for trusted groups</h2>
+      <p>
+        One shared group password, names picked from a list, an admin password (or single-use admin
+        links by e-mail) and an API token that can only send songs. Simple on purpose: PopPitch is
+        for a choir whose members trust each other, on a server you control.
+      </p>
+    </main>
+    <footer>
+      PopPitch is free software under the
+      <a href="https://github.com/yoda-jm/poppitch/blob/main/LICENSE">AGPL-3.0-or-later</a>. Its
+      pitch detector is ported from
+      <a href="https://github.com/performous/performous">Performous</a>. MuseScore is a trademark of
+      its owners; PopPitch is not affiliated with MuseScore.
+    </footer>
+  </body>
+</html>

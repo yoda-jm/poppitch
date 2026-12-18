@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # The importer tests that need MuseScore are skipped here; the importer image job below
+      # runs a real import.
+      - run: npm test
+      - run: npm run build -w @poppitch/web
+
+  images:
+    name: Docker images (server, importer)
+    needs: [app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v6
+        id: server
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/metadata-action@v6
+        id: importer
+        with:
+          images: ghcr.io/${{ github.repository }}-importer
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Build the server image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ${{ steps.server.outputs.tags }}
+          labels: ${{ steps.server.outputs.labels }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+      - name: Build the importer image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/importer.Dockerfile
+          load: true
+          tags: ${{ steps.importer.outputs.tags }}
+          labels: ${{ steps.importer.outputs.labels }}
+          cache-from: type=gha,scope=importer
+          cache-to: type=gha,mode=max,scope=importer
+      - name: End to end - import the demo song with MuseScore and send it to the server
+        run: |
+          server=$(echo "${{ steps.server.outputs.tags }}" | head -1)
+          importer=$(echo "${{ steps.importer.outputs.tags }}" | head -1)
+          docker run -d --name srv -p 8080:8080 -e POPPITCH_API_TOKEN=ci-token "$server"
+          for _ in $(seq 30); do curl -fs localhost:8080/healthz && break; sleep 1; done
+          docker logs srv | grep -q "secrets generated (first start"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/me)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/packages)" = 401
+          mkdir -p "$RUNNER_TEMP/packages" && chmod 777 "$RUNNER_TEMP/packages"
+          docker run --rm --network host \
+            -v "$PWD/fixtures/scores:/scores:ro" -v "$RUNNER_TEMP/packages:/packages" \
+            -e POPPITCH_URL=http://localhost:8080 -e POPPITCH_API_TOKEN=ci-token \
+            "$importer" sync demo-frere-jacques.musicxml
+          curl -fs -H "Authorization: Bearer ci-token" localhost:8080/api/packages \
+            | grep -q '"frere-jacques-round/manifest.json"'
+          grep -q '"Frère Jacques (round)"' "$RUNNER_TEMP/packages/index.json"
+      - name: Push the images
+        if: github.event_name != 'pull_request'
+        run: |
+          for t in ${{ steps.server.outputs.tags }} ${{ steps.importer.outputs.tags }}; do
+            docker push "$t"
+          done

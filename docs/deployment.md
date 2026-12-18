@@ -1,4 +1,9 @@
-# Deployment (private server)
+# Deployment over SSH (the original group's scripts)
+
+The supported way to run PopPitch is the Docker image, with songs sent by `npm run upload`: see
+[self-hosting.md](self-hosting.md). This page describes the two scripts the original group uses,
+kept as examples: `publish:server` copies everything over SSH (rsync) to a folder served by the
+image in `deploy/`, and `deploy:vibe` targets a small self-made Docker platform.
 
 The server (`apps/server`, Node without dependencies) serves the app, the generated packages
 and the take drop box behind the choir's login: a group password, then each singer picks their

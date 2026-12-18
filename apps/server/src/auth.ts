@@ -7,11 +7,23 @@
  *   - or, without the admin password, a single-use link sent by e-mail to an admin address
  *     (`admins` in config.json, sent through `mail`) raises the session that opens it the same
  *     way; pending links are kept in <auth>/links.json (hashed).
- * Secrets live in <auth>/config.json (scrypt hashes and the session signing key), written by
- * the deploy script. Sessions are signed cookies: nothing to store on the server.
+ *   - the publishing tool (`npm run upload`) uses a bearer API token: it may only write song
+ *     packages (no session, no access to the names or the takes).
+ * Secrets live in config.json (scrypt/sha256 hashes and the session signing key; <auth>/config.json
+ * unless the server is told otherwise): written at start-up from the environment (configFromEnv),
+ * generated on a first start without any, or written by a deploy script. A read-only config.json
+ * is fine: settings from the environment are then kept in memory. Sessions are signed cookies:
+ * nothing to store on the server.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clientIp, cookies, fail } from "./http.ts";
@@ -21,6 +33,8 @@ export interface Secrets {
   groupPassword?: string;
   adminPassword?: string;
   sessionKey?: string;
+  /** sha256 of the API token used by the publishing tool */
+  apiToken?: string;
   /** who may get an admin link by e-mail; `singer` = their name in the app (one click from it) */
   admins?: { email: string; singer?: string }[];
   mail?: MailConfig;
@@ -38,8 +52,50 @@ interface LinkRec {
   used?: number;
 }
 
+/**
+ * The settings and plain secrets found in the environment, as config.json fields (secrets
+ * hashed). Used by the server at start-up.
+ *   POPPITCH_GROUP_PASSWORD, POPPITCH_ADMIN_PASSWORD, POPPITCH_API_TOKEN, POPPITCH_SESSION_KEY
+ *   POPPITCH_PUBLIC_URL (public https URL, for the links in e-mails)
+ *   POPPITCH_ADMIN_EMAILS ("Name=address,address": admins who may get a link by e-mail)
+ *   POPPITCH_MAIL_HOST, _PORT (25), _FROM, _FROM_NAME, _USER, _PASS
+ * Any of them may instead be read from a file: POPPITCH_GROUP_PASSWORD_FILE=/run/secrets/… (the
+ * file's content, trimmed), as with Docker secrets.
+ */
+export function configFromEnv(env0: Record<string, string | undefined>): Secrets {
+  const env: Record<string, string | undefined> = { ...env0 };
+  for (const [k, v] of Object.entries(env0))
+    if (k.startsWith("POPPITCH_") && k.endsWith("_FILE") && v && !env0[k.slice(0, -5)])
+      env[k.slice(0, -5)] = readFileSync(v, "utf8").trim();
+  const out: Secrets = {};
+  if (env.POPPITCH_GROUP_PASSWORD) out.groupPassword = hashPassword(env.POPPITCH_GROUP_PASSWORD);
+  if (env.POPPITCH_ADMIN_PASSWORD) out.adminPassword = hashPassword(env.POPPITCH_ADMIN_PASSWORD);
+  if (env.POPPITCH_API_TOKEN) out.apiToken = sha256(env.POPPITCH_API_TOKEN);
+  if (env.POPPITCH_SESSION_KEY) out.sessionKey = env.POPPITCH_SESSION_KEY;
+  if (env.POPPITCH_PUBLIC_URL) out.publicUrl = env.POPPITCH_PUBLIC_URL.replace(/\/$/, "");
+  if (env.POPPITCH_ADMIN_EMAILS)
+    out.admins = env.POPPITCH_ADMIN_EMAILS.split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map((x) => {
+        const [a, b] = x.includes("=") ? x.split("=") : ["", x];
+        return a!.trim() ? { singer: a!.trim(), email: b!.trim() } : { email: b!.trim() };
+      });
+  if (env.POPPITCH_MAIL_HOST && env.POPPITCH_MAIL_FROM)
+    out.mail = {
+      host: env.POPPITCH_MAIL_HOST,
+      port: Number(env.POPPITCH_MAIL_PORT || 25),
+      from: env.POPPITCH_MAIL_FROM,
+      ...(env.POPPITCH_MAIL_FROM_NAME ? { fromName: env.POPPITCH_MAIL_FROM_NAME } : {}),
+      ...(env.POPPITCH_MAIL_USER
+        ? { user: env.POPPITCH_MAIL_USER, pass: env.POPPITCH_MAIL_PASS ?? "" }
+        : {}),
+    };
+  return out;
+}
+
 const LINK_MINUTES = 15;
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const maskEmail = (e: string) =>
   e.replace(
     /^(.)([^@]*)(@.*)$/,
@@ -78,14 +134,17 @@ export class Auth {
   private readonly linksFile: string;
   private linkAsks = new Map<string, { n: number; until: number }>();
   private cache: { mtime: number; secrets: Secrets } = { mtime: -1, secrets: {} };
+  /** settings that could not be written (read-only config.json), kept in memory */
+  private overlay: Secrets = {};
   private failures = new Map<string, { n: number; until: number }>();
 
-  constructor(dir: string) {
+  /** `dir`: the login data (links.json); `configFile`: config.json (default <dir>/config.json). */
+  constructor(dir: string, configFile = join(dir, "config.json")) {
     mkdirSync(dir, { recursive: true });
-    this.file = join(dir, "config.json");
+    this.file = configFile;
     this.linksFile = join(dir, "links.json");
     if (!this.secrets().sessionKey)
-      this.write({ sessionKey: randomBytes(32).toString("base64url") });
+      this.update({ sessionKey: randomBytes(32).toString("base64url") });
   }
 
   secrets(): Secrets {
@@ -96,22 +155,74 @@ export class Auth {
     } catch {
       this.cache = { mtime: -1, secrets: {} };
     }
-    return this.cache.secrets;
+    return Object.keys(this.overlay).length
+      ? { ...this.cache.secrets, ...this.overlay }
+      : this.cache.secrets;
   }
 
   /** Dev and tests: sets secrets from plain values, hashed. */
-  setPasswords(plain: { group?: string; admin?: string }): void {
+  setPasswords(plain: { group?: string; admin?: string; api?: string }): void {
     const patch: Secrets = {};
     if (plain.group) patch.groupPassword = hashPassword(plain.group);
     if (plain.admin) patch.adminPassword = hashPassword(plain.admin);
-    this.write(patch);
+    if (plain.api) patch.apiToken = sha256(plain.api);
+    this.update(patch);
   }
 
-  private write(patch: Secrets): void {
+  /**
+   * Merges settings into config.json (written atomically, owner-only). Returns false when the
+   * file cannot be written (read-only mount): the settings are then kept in memory for this run.
+   */
+  update(patch: Secrets): boolean {
     const s = { ...this.secrets(), ...patch };
-    writeFileSync(this.file + ".tmp", JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
-    renameSync(this.file + ".tmp", this.file);
-    this.cache.mtime = -1;
+    try {
+      writeFileSync(this.file + ".tmp", JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
+      renameSync(this.file + ".tmp", this.file);
+      this.cache.mtime = -1;
+      return true;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "EROFS" && code !== "EACCES" && code !== "EPERM" && code !== "ENOENT") throw e;
+      this.overlay = { ...this.overlay, ...patch };
+      return false;
+    }
+  }
+
+  /**
+   * Secrets still missing (first start, or only some given): generates them, keeps their hashes
+   * and returns them in plain, to be shown once in the server log.
+   */
+  firstStart(): { group?: string; admin?: string; api?: string; kept: boolean } | null {
+    const s = this.secrets();
+    const words = ["chorus", "refrain", "harmony", "tempo", "melody", "unison", "canon", "tutti"];
+    const plain: { group?: string; admin?: string; api?: string } = {};
+    const fields: Secrets = {};
+    if (!s.groupPassword) {
+      plain.group = `${words[randomInt(words.length)]}-${randomInt(1000, 10000)}`;
+      fields.groupPassword = hashPassword(plain.group);
+    }
+    if (!s.adminPassword) {
+      plain.admin = randomBytes(12).toString("base64url");
+      fields.adminPassword = hashPassword(plain.admin);
+    }
+    if (!s.apiToken) {
+      plain.api = randomBytes(32).toString("base64url");
+      fields.apiToken = sha256(plain.api);
+    }
+    if (!Object.keys(fields).length) return null;
+    return { ...plain, kept: this.update(fields) };
+  }
+
+  /** Whether the request carries the API token (Authorization: Bearer …). */
+  apiToken(req: IncomingMessage): boolean {
+    const authz = req.headers.authorization;
+    if (!authz?.startsWith("Bearer ")) return false;
+    const ip = this.throttle(req);
+    const want = this.secrets().apiToken;
+    const got = sha256(authz.slice(7).trim());
+    if (want && want.length === got.length && timingSafeEqual(Buffer.from(want), Buffer.from(got)))
+      return true;
+    return this.failed(ip, "Jeton d'API incorrect");
   }
 
   private sign(payload: string): string {

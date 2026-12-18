@@ -16,6 +16,7 @@ function poppitchServer(o: {
   uploadsDir: string;
   group: string;
   admin: string;
+  api: string;
 }): Plugin {
   const app = new PopPitchServer({
     authDir: o.authDir,
@@ -23,7 +24,7 @@ function poppitchServer(o: {
     uploadsDir: o.uploadsDir,
     webDir: null,
   });
-  app.auth.setPasswords({ group: o.group, admin: o.admin });
+  app.auth.setPasswords({ group: o.group, admin: o.admin, api: o.api });
   const handler = (
     req: import("node:http").IncomingMessage,
     res: import("node:http").ServerResponse,
@@ -73,6 +74,7 @@ export default defineConfig(({ mode }) => {
         // Dev: the real passwords from .env when set, so the login looks like production.
         group: env.POPPITCH_GROUP_PASSWORD || "dev",
         admin: env.POPPITCH_ADMIN_PASSWORD || "admin",
+        api: env.POPPITCH_API_TOKEN || "dev",
       }),
     ],
     server,

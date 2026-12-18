@@ -1,18 +1,22 @@
 /**
  * PopPitch requests: the login API (/api), the song packages (/arrangements, signed-in singers
- * only), the write-only take drop box (/uploads) and, in production, the built app (public: it
- * holds no songs). The Vite dev server mounts the same handler without the app part.
+ * only), the write-only take drop box (/uploads), the publishing API (/api/packages, API token
+ * only) and, in production, the built app (public: it holds no songs). The Vite dev server mounts
+ * the same handler without the app part.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { existsSync, mkdirSync, statSync } from "node:fs";
-import { join, normalize, sep } from "node:path";
+import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, join, normalize, relative, sep } from "node:path";
 import { Auth, type Session } from "./auth.ts";
 import { Singers, type Singer } from "./singers.ts";
 import { fail, HttpError, json, readJson, receiveFile, sendFile } from "./http.ts";
 
 export interface Options {
-  /** Login secrets and the list of names (config.json, singers.json). */
+  /** Login data: the list of names (singers.json), pending admin links, config.json by default. */
   authDir: string;
+  /** config.json (hashed secrets, e-mail settings); default <authDir>/config.json. */
+  configFile?: string;
   /** Song packages (index.json, <song>/…, soundfont/…). */
   arrangementsDir: string;
   /** Where sent takes are written. */
@@ -38,6 +42,10 @@ type Handler = (
 /** Take file name sent by the app (same rule as before the login, I09). */
 const UPLOAD_NAME = /^\/uploads\/([A-Za-z0-9_-]{8,100}\.zip)$/;
 const UPLOAD_MAX = 100 * 1024 * 1024;
+/** A file of a song package as the publishing tool sends it: <song>/<file> or index.json. */
+const PACKAGE_PATH =
+  /^\/api\/packages\/((?:[A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const PACKAGE_MAX = 500 * 1024 * 1024;
 
 /** A name as a file-name part: "Hélène M." → "helene-m". */
 export function slug(name: string): string {
@@ -73,7 +81,7 @@ export class PopPitchServer {
 
   constructor(o: Options) {
     this.o = o;
-    this.auth = new Auth(o.authDir);
+    this.auth = new Auth(o.authDir, o.configFile);
     this.singers = new Singers(o.authDir);
     const r = (method: string, path: string, need: Need, h: Handler) =>
       this.routes.push({
@@ -191,6 +199,10 @@ export class PopPitchServer {
         json(res, 200, { ok: true });
         return true;
       }
+      if (path === "/api/packages" || path.startsWith("/api/packages/")) {
+        await this.packages(req, res, path);
+        return true;
+      }
       if (path.startsWith("/api/")) {
         for (const route of this.routes) {
           if (route.method !== req.method) continue;
@@ -236,6 +248,66 @@ export class PopPitchServer {
       }
       return true;
     }
+  }
+
+  private hashes = new Map<string, { mtime: number; size: number; sha256: string }>();
+
+  /** sha256 of a package file, cached by modification time and size. */
+  private async hashOf(rel: string, file: string): Promise<{ size: number; sha256: string }> {
+    const st = statSync(file);
+    const c = this.hashes.get(rel);
+    if (c && c.mtime === st.mtimeMs && c.size === st.size) return c;
+    const h = createHash("sha256");
+    for await (const chunk of createReadStream(file)) h.update(chunk as Buffer);
+    const v = { mtime: st.mtimeMs, size: st.size, sha256: h.digest("hex") };
+    this.hashes.set(rel, v);
+    return v;
+  }
+
+  /**
+   * The publishing API (npm run upload), API token only:
+   *   GET    /api/packages              every file with its size and sha256 (to send only changes)
+   *   PUT    /api/packages/<song>/<file> writes a file (index.json last, once the songs are there)
+   *   DELETE /api/packages/<path>        removes a song's folder or a stale file
+   */
+  private async packages(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+    if (!this.auth.apiToken(req)) fail(401, "Jeton d'API requis");
+    const base = this.o.arrangementsDir;
+    if (path === "/api/packages") {
+      if (req.method !== "GET") fail(405, "Méthode non permise");
+      const files: Record<string, { size: number; sha256: string }> = {};
+      const walk = async (dir: string) => {
+        if (!existsSync(dir)) return;
+        for (const e of readdirSync(dir, { withFileTypes: true })) {
+          if (e.name.startsWith(".") || e.name.endsWith(".part")) continue;
+          const p = join(dir, e.name);
+          if (e.isDirectory()) await walk(p);
+          else if (e.isFile()) {
+            const rel = relative(base, p).split(sep).join("/");
+            const { size, sha256 } = await this.hashOf(rel, p);
+            files[rel] = { size, sha256 };
+          }
+        }
+      };
+      await walk(base);
+      return json(res, 200, { files });
+    }
+    const m = PACKAGE_PATH.exec(path);
+    const file = m ? under(base, m[1]!) : null;
+    if (!m || !file) fail(400, "Chemin invalide");
+    if (req.method === "PUT") {
+      mkdirSync(dirname(file!), { recursive: true });
+      await receiveFile(req, file!, PACKAGE_MAX);
+      return json(res, 201, { ok: true });
+    }
+    if (req.method === "DELETE") {
+      if (m![1] === "index.json") fail(400, "index.json se remplace, il ne se supprime pas");
+      rmSync(file!, { recursive: true, force: true });
+      for (const k of this.hashes.keys())
+        if (k === m![1] || k.startsWith(`${m![1]}/`)) this.hashes.delete(k);
+      return json(res, 200, { ok: true });
+    }
+    fail(405, "Méthode non permise");
   }
 
   /** The built app: hashed assets cached for long, any other path falls back to index.html. */

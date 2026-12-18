@@ -25,7 +25,7 @@ beforeAll(async () => {
     uploadsDir: join(dir, "uploads"),
     webDir: join(dir, "web"),
   });
-  app.auth.setPasswords({ group: "chorale-1234", admin: "admin-pw" });
+  app.auth.setPasswords({ group: "chorale-1234", admin: "admin-pw", api: "api-token-1" });
   app.singers.add("Alice");
   app.singers.add("Chef", undefined, true);
   server = createServer((req, res) => void app.handle(req, res));
@@ -150,6 +150,46 @@ describe("admin link by e-mail", () => {
     } finally {
       smtp.close();
     }
+  });
+});
+
+describe("publishing API (npm run upload)", () => {
+  const api = (path: string, init: RequestInit = {}, token = "api-token-1") =>
+    fetch(`${base}/api/packages${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+  it("needs the API token; a session is not enough", async () => {
+    expect((await fetch(`${base}/api/packages`)).status).toBe(401);
+    expect((await api("", {}, "wrong")).status).toBe(401);
+    const c = client();
+    await c("/api/login", { method: "POST" }, { password: "admin-pw" });
+    expect((await c("/api/packages")).status).toBe(401);
+  });
+
+  it("writes, lists with sha256, deletes; index.json stays", async () => {
+    expect((await api("/demo/manifest.json", { method: "PUT", body: "{}" })).status).toBe(201);
+    expect((await api("/demo/audio/full.mp3", { method: "PUT", body: "abc" })).status).toBe(201);
+    expect((await api("/index.json", { method: "PUT", body: '{"songs":[]}' })).status).toBe(201);
+    const { files } = (await (await api("")).json()) as {
+      files: Record<string, { size: number; sha256: string }>;
+    };
+    expect(files["demo/audio/full.mp3"]).toEqual({
+      size: 3,
+      sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    });
+    expect(readFileSync(join(dir, "arrangements/demo/manifest.json"), "utf8")).toBe("{}");
+    expect((await api("/demo/audio/full.mp3", { method: "DELETE" })).status).toBe(200);
+    expect((await api("/demo", { method: "DELETE" })).status).toBe(200);
+    expect(readdirSync(join(dir, "arrangements")).sort()).toEqual(["index.json", "song"]);
+    expect((await api("/index.json", { method: "DELETE" })).status).toBe(400);
+  });
+
+  it("refuses paths outside the songs and dotfiles", async () => {
+    for (const p of ["/demo/.hidden", "/%2e%2e/x", "/demo/%2e%2e%2f%2e%2e%2fx", "/a%2fb"])
+      expect([400, 404]).toContain((await api(p, { method: "PUT", body: "x" })).status);
+    expect(readdirSync(dir)).not.toContain("x");
   });
 });
 

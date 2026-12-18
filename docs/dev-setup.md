@@ -14,6 +14,7 @@ AVX2, which older CPUs lack.
 ```sh
 npm ci
 cp .env.example .env          # then set POPPITCH_TRACKS_DIR to the folder with the .mscz files
+                              # (or try the demo: npm run import -- fixtures/scores/demo-frere-jacques.musicxml)
 npm run import -- --all       # or: npm run import -- "Some song.mscz" / --ref A
 npm run dev                   # http://localhost:5173 (the mic works on localhost)
 ```
@@ -51,4 +52,5 @@ enabling the CA profile in Settings → General → About → Certificate Trust 
 | `npm run e2e` | Browser tests (Playwright, system Chrome, fake microphone) |
 | `npm run lint` / `npm run typecheck` / `npm run build` | Quality gates |
 | `npm run fixtures` | Regenerate the synthetic MusicXML fixtures |
-| `npm run publish:server` | Deploy to the private server (see `deployment.md`) |
+| `npm run upload` | Send the packages to a server (`POPPITCH_URL`, `POPPITCH_API_TOKEN`; `--prune`, `--dry-run`); see `adding-songs.md` |
+| `npm run publish:server` | Deploy over SSH (see `deployment.md`) |
